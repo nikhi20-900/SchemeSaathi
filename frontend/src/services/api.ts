@@ -83,7 +83,23 @@ export async function queryAssistant(query: string) {
 
 // ─── Documents ──────────────────────────────────────────
 
-export async function uploadDocument(file: File) {
+export interface DocumentUploadResult {
+  document_id: string;
+  filename: string;
+  document_type: string;
+  verification_status: 'VERIFIED' | 'MISMATCH' | 'MISSING' | 'NEEDS_REVIEW';
+  extracted_data: Record<string, unknown>;
+  profile_comparison: Array<{
+    field_name: string;
+    extracted_value: unknown;
+    profile_value: unknown;
+    match: boolean;
+    status: string;
+  }>;
+  summary: string;
+}
+
+export async function uploadDocument(file: File): Promise<DocumentUploadResult> {
   const formData = new FormData();
   formData.append('file', file);
   const res = await fetch(`${API_BASE}/documents/upload`, {
@@ -91,7 +107,7 @@ export async function uploadDocument(file: File) {
     body: formData,
   });
   if (!res.ok) throw new Error(`Upload failed: ${res.statusText}`);
-  return res.json();
+  return res.json() as Promise<DocumentUploadResult>;
 }
 
 // ─── Mock Data (fallback when backend is unavailable) ───
