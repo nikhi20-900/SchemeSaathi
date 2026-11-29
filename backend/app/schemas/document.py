@@ -6,8 +6,8 @@ Future responsibility:
 Pydantic schemas for uploaded documents, OCR extracted fields, and profile consistency results.
 """
 
-from typing import Dict, Any, List
-from pydantic import BaseModel
+from typing import Any, Dict, List
+from pydantic import BaseModel, Field
 
 class DocumentFieldComparison(BaseModel):
     field_name: str
@@ -19,7 +19,7 @@ class DocumentFieldComparison(BaseModel):
 class DocumentVerificationResult(BaseModel):
     document_id: str
     document_type: str
-    verification_status: str  # "VERIFIED", "MISMATCH", "NEEDS_REVIEW"
-    extracted_data: Dict[str, Any] = {}
-    profile_comparison: List[DocumentFieldComparison] = []
+    verification_status: str  # "VERIFIED", "MISMATCH", "MISSING", "NEEDS_REVIEW"
+    extracted_data: Dict[str, Any] = Field(default_factory=dict)
+    profile_comparison: List[DocumentFieldComparison] = Field(default_factory=list)
     summary: str

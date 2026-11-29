@@ -1,21 +1,8 @@
-"""
-OCR Document Text Extraction Service.
-Owned by: Member 3 (OCR + Documents)
+"""OCR service facade."""
 
-Future responsibility:
-- Extract text from uploaded government certificates (PDF, JPG, PNG)
-- Support OCR engines (Tesseract / PaddleOCR / Vision API)
-"""
+from app.ocr.extractor import DocumentExtractor
 
 class OCRService:
-    """
-    Placeholder service for OCR operations.
-    To be implemented by Member 3 in Phase 2.
-    """
-
     @staticmethod
     def extract_text_from_file(file_path: str) -> str:
-        """
-        Placeholder function for OCR extraction.
-        """
-        return "[Placeholder] Extracted text will be returned in Phase 2."
+        return DocumentExtractor.extract_raw_text(file_path)

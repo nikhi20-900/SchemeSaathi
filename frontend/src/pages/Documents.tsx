@@ -15,6 +15,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import type { UserProfile, PageId } from '../types';
+import { uploadDocument, type DocumentUploadResult } from '../services/api';
 
 interface DocumentsProps {
   userProfile: UserProfile;
@@ -141,6 +142,9 @@ export default function Documents({
 }: DocumentsProps) {
   const [selectedDoc, setSelectedDoc] = useState<DemoSampleDoc | null>(SAMPLE_DOCUMENTS[0]);
   const [appliedSuccessfully, setAppliedSuccessfully] = useState(false);
+  const [uploadResult, setUploadResult] = useState<DocumentUploadResult | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   const showExample = (doc: DemoSampleDoc) => {
     setSelectedDoc(doc);
@@ -161,6 +165,23 @@ export default function Documents({
     setTimeout(() => {
       onNavigate('results');
     }, 900);
+  };
+
+  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setUploadError(null);
+    setUploadResult(null);
+    setIsUploading(true);
+    try {
+      setUploadResult(await uploadDocument(file));
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Document upload failed.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   return (
@@ -189,16 +210,25 @@ export default function Documents({
       {/* Upload Zone & Sample Document Selectors */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
         {/* Upload Dropzone */}
-        <div className="civic-card rounded-2xl p-6 border-dashed border-2 border-linen-400 hover:border-terracotta-500/50 transition-colors flex flex-col items-center justify-center text-center">
+        <label className="civic-card rounded-2xl p-6 border-dashed border-2 border-linen-400 hover:border-terracotta-500/50 transition-colors flex flex-col items-center justify-center text-center cursor-pointer">
           <div className="w-12 h-12 rounded-xl bg-linen-200 flex items-center justify-center text-charcoal-700 mb-3">
             <Upload className="w-6 h-6" />
           </div>
           <h3 className="text-sm font-bold text-charcoal-900 mb-1">Real document checks</h3>
           <p className="text-xs text-charcoal-700/60 mb-4">
-            Upload and verification are not available in this preview. Choose an example to see how a check is presented.
+            Upload a PDF, JPG, or PNG certificate to extract fields and compare them with your profile.
           </p>
-          <span className="rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-slate-600">Not available in preview</span>
-        </div>
+          <span className="rounded-md bg-terracotta-500 px-3 py-2 text-xs font-semibold text-white">
+            {isUploading ? 'Processing document…' : 'Choose document'}
+          </span>
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+            onChange={handleUpload}
+            disabled={isUploading}
+            className="sr-only"
+          />
+        </label>
 
         {/* Example documents */}
         <div className="md:col-span-2 civic-card rounded-2xl p-6">
@@ -244,6 +274,63 @@ export default function Documents({
           </div>
         </div>
       </div>
+
+      {(uploadError || uploadResult) && (
+        <div className="mb-8 civic-card rounded-2xl border border-linen-300 p-5">
+          {uploadError && (
+            <div className="flex items-start gap-2 text-sm text-red-700" role="alert">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+              <span>{uploadError}</span>
+            </div>
+          )}
+          {uploadResult && (
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-charcoal-700/60">Uploaded document</p>
+                  <h3 className="text-base font-bold text-charcoal-900">{uploadResult.document_type}</h3>
+                </div>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                  uploadResult.verification_status === 'VERIFIED'
+                    ? 'bg-sage-50 text-sage-700'
+                    : uploadResult.verification_status === 'MISMATCH'
+                      ? 'bg-red-50 text-red-700'
+                      : 'bg-amber-50 text-amber-700'
+                }`}>
+                  {uploadResult.verification_status.replace('_', ' ')}
+                </span>
+              </div>
+              <p className="mt-3 text-sm text-charcoal-700">{uploadResult.summary}</p>
+              {uploadResult.profile_comparison.length > 0 && (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead>
+                      <tr className="border-b border-linen-300 text-charcoal-700/60">
+                        <th className="py-2 font-bold">Field</th>
+                        <th className="py-2 font-bold">Document</th>
+                        <th className="py-2 font-bold">Profile</th>
+                        <th className="py-2 font-bold text-right">Result</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-linen-200">
+                      {uploadResult.profile_comparison.map((comparison) => (
+                        <tr key={comparison.field_name}>
+                          <td className="py-2 font-semibold">{comparison.field_name.split('_').join(' ')}</td>
+                          <td className="py-2">{String(comparison.extracted_value ?? '—')}</td>
+                          <td className="py-2">{String(comparison.profile_value ?? '—')}</td>
+                          <td className={`py-2 text-right font-bold ${comparison.match ? 'text-sage-600' : 'text-red-600'}`}>
+                            {comparison.status}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Example document preview */}
       {selectedDoc && (
