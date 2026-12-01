@@ -11,7 +11,6 @@ import Results from './pages/Results';
 import Evidence from './pages/Evidence';
 import {
   checkEligibility,
-  fetchHealth,
   fetchProfile,
   saveProfile,
   MOCK_PROFILE,
@@ -39,7 +38,10 @@ export const App: React.FC = () => {
         runEvaluation(profile);
       } catch (error) {
         console.error('Failed to fetch profile from backend:', error);
-        if (active) setBackendUnavailable(true);
+        if (active) {
+          setBackendUnavailable(true);
+          runEvaluation(MOCK_PROFILE);
+        }
       }
     };
 
@@ -48,14 +50,6 @@ export const App: React.FC = () => {
     return () => {
       active = false;
     };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    fetchHealth()
-      .then(() => { if (active) setBackendUnavailable(false); })
-      .catch(() => { if (active) setBackendUnavailable(true); });
-    return () => { active = false; };
   }, []);
 
   // Re-run evaluation whenever userProfile changes
@@ -75,10 +69,6 @@ export const App: React.FC = () => {
       setIsEvaluating(false);
     }
   };
-
-  useEffect(() => {
-    runEvaluation(MOCK_PROFILE);
-  }, []);
 
   const handleNavigate = (page: PageId, data?: any) => {
     if (page === 'scheme-details') {
