@@ -13,7 +13,7 @@ import {
   Filter
 } from 'lucide-react';
 import { EligibilityBadge } from '../components/EligibilityBadge';
-import { LoadingState } from '../components/LoadingState';
+import { ErrorState, LoadingState } from '../components/LoadingState';
 import type { 
   SchemeEligibilityResult, 
   UserProfile, 
@@ -25,6 +25,7 @@ interface ResultsProps {
   userProfile: UserProfile;
   results: SchemeEligibilityResult[];
   isLoading?: boolean;
+  error?: string | null;
   onReEvaluate: () => void;
   onNavigate: (page: PageId, data?: any) => void;
 }
@@ -33,6 +34,7 @@ export default function Results({
   userProfile,
   results,
   isLoading = false,
+  error,
   onReEvaluate,
   onNavigate,
 }: ResultsProps) {
@@ -56,6 +58,10 @@ export default function Results({
     if (filter === 'ALL') return true;
     return r.overall_status === filter;
   });
+
+  if (error) {
+    return <ErrorState message={error} onRetry={onReEvaluate} />;
+  }
 
   if (isLoading) {
     return (
