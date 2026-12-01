@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Navbar } from './components/Navbar';
 import Home from './pages/Home';
@@ -9,48 +9,17 @@ import Assistant from './pages/Assistant';
 import Documents from './pages/Documents';
 import Results from './pages/Results';
 import Evidence from './pages/Evidence';
-import {
-  checkEligibility,
-  fetchProfile,
-  saveProfile,
-  MOCK_PROFILE,
-} from './services/api';
+import { checkEligibility } from './services/api';
 import type { PageId, UserProfile, SchemeEligibilityResult } from './types';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<PageId>('home');
   const [selectedSchemeId, setSelectedSchemeId] = useState<string>('KA-SCHOLARSHIP-001');
-  const [userProfile, setUserProfile] = useState<UserProfile>(MOCK_PROFILE);
+  const [userProfile, setUserProfile] = useState<UserProfile>({});
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
   const [evaluationError, setEvaluationError] = useState<string | null>(null);
   const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [evaluationResults, setEvaluationResults] = useState<SchemeEligibilityResult[]>([]);
-
-  useEffect(() => {
-    let active = true;
-
-    const loadProfile = async () => {
-      try {
-        const profile = await fetchProfile();
-        if (!active) return;
-        setUserProfile(profile);
-        setBackendUnavailable(false);
-        runEvaluation(profile);
-      } catch (error) {
-        console.error('Failed to fetch profile from backend:', error);
-        if (active) {
-          setBackendUnavailable(true);
-          runEvaluation(MOCK_PROFILE);
-        }
-      }
-    };
-
-    loadProfile();
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Re-run evaluation whenever userProfile changes
   const runEvaluation = async (profileToEvaluate: UserProfile = userProfile) => {
@@ -81,10 +50,11 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSaveProfile = async (newProfile: UserProfile) => {
-    const savedProfile = await saveProfile(newProfile);
-    setUserProfile(savedProfile);
-    runEvaluation(savedProfile);
+  const handleUseProfile = async (draft: UserProfile) => {
+    setUserProfile(draft);
+    await runEvaluation(draft);
+    setActiveTab('results');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleUpdateProfile = (updatedFields: Partial<UserProfile>) => {
@@ -139,8 +109,7 @@ export const App: React.FC = () => {
             >
               <Profile
                 profile={userProfile}
-                onSave={handleSaveProfile}
-                onNavigate={handleNavigate}
+                onUseDetails={handleUseProfile}
               />
             </motion.div>
           )}
