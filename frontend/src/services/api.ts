@@ -18,13 +18,30 @@ const API_BASE = '/api';
 // ─── Generic fetch wrapper ──────────────────────────────
 
 async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  if (!res.ok) {
-    throw new Error(`API Error ${res.status}: ${res.statusText}`);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers,
+      },
+    });
+  } catch {
+    throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
   }
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status}). Please try again.`;
+    try {
+      const payload = await res.json();
+      if (typeof payload.detail === 'string') message = payload.detail;
+    } catch {
+      // Keep the safe status-based message when the server response is not JSON.
+    }
+    throw new Error(message);
+  }
+
   return res.json();
 }
 
