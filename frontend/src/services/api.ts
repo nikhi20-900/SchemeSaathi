@@ -20,12 +20,13 @@ const API_BASE = '/api';
 async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
   let res: Response;
   try {
+    const headers = new Headers(options?.headers);
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
     res = await fetch(url, {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options?.headers,
-      },
+      headers,
     });
   } catch {
     throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
