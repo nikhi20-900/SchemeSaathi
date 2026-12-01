@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Save, User, GraduationCap, IndianRupee, MapPin } from 'lucide-react';
-import type { UserProfile, PageId } from '../types';
+import { ArrowLeft, ArrowRight, Check, MapPin, GraduationCap, Users, IndianRupee, AlertTriangle } from 'lucide-react';
+import type { UserProfileDraft } from '../types';
 
 interface ProfileProps {
-  profile: UserProfile;
-  onSave: (profile: UserProfile) => Promise<void> | void;
-  onNavigate: (page: PageId) => void;
+  profile: UserProfileDraft;
+  onUseDetails: (profile: UserProfileDraft) => Promise<void> | void;
 }
 
 const STATES = [
@@ -19,206 +18,292 @@ const STATES = [
 
 const CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS', '2A', '2B', '3A', '3B'];
 const EDUCATION_LEVELS = ['Below 10th', '10th Pass', '12th Pass', 'Diploma', 'Undergraduate', 'Postgraduate', 'Professional', 'PhD'];
+const STEPS = [
+  { title: 'Location', icon: MapPin },
+  { title: 'Education', icon: GraduationCap },
+  { title: 'Category', icon: Users },
+  { title: 'Income', icon: IndianRupee },
+];
 
-export default function Profile({ profile, onSave, onNavigate }: ProfileProps) {
-  const [form, setForm] = useState<UserProfile>({ ...profile });
-  const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+const displayAnswer = (value: unknown) => {
+  if (value === undefined || value === null || value === '') {
+    return <span className="text-charcoal-700/60">Not provided — may need verification</span>;
+  }
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return String(value);
+};
+
+export default function Profile({ profile, onUseDetails }: ProfileProps) {
+  const [form, setForm] = useState<UserProfileDraft>({ ...profile });
+  const [step, setStep] = useState(0);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     setForm({ ...profile });
   }, [profile]);
 
-  const handleChange = (field: string, value: any) => {
-    setForm(prev => ({ ...prev, [field]: value }));
-    setSaved(false);
-    setSaveError(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [step]);
+
+  const update = <K extends keyof UserProfileDraft>(field: K, value: UserProfileDraft[K]) => {
+    setForm(current => ({ ...current, [field]: value }));
+    setValidationError(null);
+    setSubmitError(null);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaveError(null);
+  const validateStep = () => {
+    if (step === 1 && form.age !== undefined && (!Number.isInteger(form.age) || form.age < 1 || form.age > 120)) {
+      return 'Enter an age from 1 to 120, or leave it blank if you are unsure.';
+    }
+    if (step === 3 && form.annual_income !== undefined && (!Number.isFinite(form.annual_income) || form.annual_income < 0)) {
+      return 'Enter an income of ₹0 or more, or leave it blank if you are unsure.';
+    }
+    return null;
+  };
+
+  const continueFlow = () => {
+    const error = validateStep();
+    if (error) {
+      setValidationError(error);
+      return;
+    }
+    setValidationError(null);
+    setStep(current => Math.min(current + 1, STEPS.length));
+  };
+
+  const goBack = () => {
+    setValidationError(null);
+    setStep(current => Math.max(current - 1, 0));
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (step < STEPS.length) {
+      continueFlow();
+      return;
+    }
+
+    setSubmitting(true);
+    setSubmitError(null);
+    const answers = Object.fromEntries(
+      Object.entries(form).filter(([, value]) => value !== undefined && value !== null && value !== ''),
+    ) as UserProfileDraft;
     try {
-      await Promise.resolve(onSave(form));
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
+      await onUseDetails(answers);
     } catch {
-      setSaved(false);
-      setSaveError('Could not save profile. Please try again.');
+      setSubmitError('Could not check these details. Please try again.');
+      setSubmitting(false);
     }
   };
+
+  const progress = Math.min(step + 1, STEPS.length);
+  const CurrentIcon = step < STEPS.length ? STEPS[step].icon : Check;
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-        <h1 className="text-2xl font-bold text-charcoal-900 mb-1">Your details</h1>
-        <p className="text-sm text-charcoal-700/70 mb-8">
-          Add or update the information you want to use when checking scheme requirements. You can change these details at any time.
+        <h1 className="text-2xl font-bold text-charcoal-900 mb-1">Find schemes that may fit</h1>
+        <p className="text-sm text-charcoal-700/70 mb-5">
+          Answer a few optional questions. You can skip anything you do not know.
         </p>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Personal */}
-          <fieldset className="civic-card rounded-xl p-5">
-            <legend className="section-label px-2 -ml-1 flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5" /> Personal Information
-            </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
-              <div>
-                <label htmlFor="profile-name" className="block text-xs font-medium text-charcoal-800 mb-1">Full name</label>
-                <input
-                  id="profile-name"
-                  type="text"
-                  value={form.name}
-                  onChange={e => handleChange('name', e.target.value)}
-                  className="input-field"
-                  placeholder="Enter your full name"
-                />
-              </div>
-              <div>
-                <label htmlFor="profile-age" className="block text-xs font-medium text-charcoal-800 mb-1">Age</label>
-                <input
-                  id="profile-age"
-                  type="number"
-                  value={form.age}
-                  onChange={e => handleChange('age', parseInt(e.target.value) || 0)}
-                  className="input-field"
-                  min={1}
-                  max={120}
-                />
-              </div>
-              <div>
-                <label htmlFor="profile-category" className="block text-xs font-medium text-charcoal-800 mb-1">Social category (if applicable)</label>
-                <select
-                  id="profile-category"
-                  value={form.category}
-                  onChange={e => handleChange('category', e.target.value)}
-                  className="select-field"
-                >
-                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="profile-student" className="block text-xs font-medium text-charcoal-800 mb-1">Are you currently a student?</label>
-                <select
-                  id="profile-student"
-                  value={form.student_status ? 'yes' : 'no'}
-                  onChange={e => handleChange('student_status', e.target.value === 'yes')}
-                  className="select-field"
-                >
-                  <option value="yes">Yes — Currently enrolled</option>
-                  <option value="no">No</option>
-                </select>
-              </div>
-            </div>
-          </fieldset>
-
-          {/* Location */}
-          <fieldset className="civic-card rounded-xl p-5">
-            <legend className="section-label px-2 -ml-1 flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5" /> Location
-            </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
-              <div>
-                <label htmlFor="profile-state" className="block text-xs font-medium text-charcoal-800 mb-1">State</label>
-                <select
-                  id="profile-state"
-                  value={form.state}
-                  onChange={e => handleChange('state', e.target.value)}
-                  className="select-field"
-                >
-                  {STATES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="profile-district" className="block text-xs font-medium text-charcoal-800 mb-1">District</label>
-                <input
-                  id="profile-district"
-                  type="text"
-                  value={form.district || ''}
-                  onChange={e => handleChange('district', e.target.value)}
-                  className="input-field"
-                  placeholder="Enter your district"
-                />
-              </div>
-            </div>
-          </fieldset>
-
-          {/* Education */}
-          <fieldset className="civic-card rounded-xl p-5">
-            <legend className="section-label px-2 -ml-1 flex items-center gap-1.5">
-              <GraduationCap className="w-3.5 h-3.5" /> Education
-            </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
-              <div>
-                <label htmlFor="profile-education" className="block text-xs font-medium text-charcoal-800 mb-1">Highest education level</label>
-                <select
-                  id="profile-education"
-                  value={form.education}
-                  onChange={e => handleChange('education', e.target.value)}
-                  className="select-field"
-                >
-                  {EDUCATION_LEVELS.map(e => <option key={e} value={e}>{e}</option>)}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="profile-course" className="block text-xs font-medium text-charcoal-800 mb-1">Course or field of study</label>
-                <input
-                  id="profile-course"
-                  type="text"
-                  value={form.course}
-                  onChange={e => handleChange('course', e.target.value)}
-                  className="input-field"
-                  placeholder="e.g. BCA, B.Tech"
-                />
-              </div>
-            </div>
-          </fieldset>
-
-          {/* Financial */}
-          <fieldset className="civic-card rounded-xl p-5">
-            <legend className="section-label px-2 -ml-1 flex items-center gap-1.5">
-              <IndianRupee className="w-3.5 h-3.5" /> Financial Information
-            </legend>
-            <div className="mt-3">
-              <label htmlFor="profile-income" className="block text-xs font-medium text-charcoal-800 mb-1">Approximate annual household income (₹)</label>
-              <input
-                id="profile-income"
-                type="number"
-                value={form.annual_income}
-                onChange={e => handleChange('annual_income', parseFloat(e.target.value) || 0)}
-                className="input-field"
-                min={0}
-                step={1000}
-              />
-              <p className="text-xs text-charcoal-700/60 mt-1">
-                ₹{form.annual_income.toLocaleString('en-IN')} per year
+        <div role="note" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <p className="font-semibold">Demo profile and data notice</p>
+              <p className="mt-1">
+                The backend profile page uses one shared demo profile and does not separate visitors by account.
+                This guided flow does not load or save that profile. Your answers stay in this page while you use it;
+                when you choose “Check possible matches”, the answers you provided are sent to the demo eligibility service.
+                Do not enter sensitive details you would not want sent to this demo service.
               </p>
             </div>
-          </fieldset>
+          </div>
+        </div>
 
-          {/* Actions */}
-          <div className="flex items-center gap-3">
-            <button type="submit" className="btn-primary">
-              <Save className="w-4 h-4" />
-              Save my details
+        <div className="mb-6">
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-charcoal-700">
+            <span>{step < STEPS.length ? `Step ${progress} of ${STEPS.length}: ${STEPS[step].title}` : 'Review your answers'}</span>
+            <span>{Math.round((progress / STEPS.length) * 100)}%</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Profile flow progress"
+            aria-valuemin={1}
+            aria-valuemax={STEPS.length}
+            aria-valuenow={progress}
+            className="h-2 overflow-hidden rounded-full bg-linen-200"
+          >
+            <div className="h-full rounded-full bg-terracotta-500 transition-all" style={{ width: `${(progress / STEPS.length) * 100}%` }} />
+          </div>
+          <ol className="mt-3 grid grid-cols-4 gap-2">
+            {STEPS.map((item, index) => {
+              const Icon = item.icon;
+              return (
+                <li key={item.title}>
+                  <span
+                    aria-current={step === index ? 'step' : undefined}
+                    className={`flex items-center gap-1.5 text-[11px] sm:text-xs ${step === index ? 'font-bold text-charcoal-900' : index < step ? 'font-medium text-sage-700' : 'text-charcoal-700/60'}`}
+                  >
+                    <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{item.title}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="civic-card rounded-2xl p-5 sm:p-6">
+          {step < STEPS.length ? (
+            <>
+              <h2 ref={headingRef} tabIndex={-1} className="text-lg font-bold text-charcoal-900 outline-none">
+                {STEPS[step].title}
+              </h2>
+
+              {step === 0 && (
+                <fieldset className="mt-4 space-y-4">
+                  <legend className="sr-only">Location details</legend>
+                  <div>
+                    <label htmlFor="profile-state" className="block text-sm font-semibold text-charcoal-800">State or union territory</label>
+                    <p id="state-help" className="mt-1 text-xs text-charcoal-700/70">This helps find schemes run by your state. You can skip it if you are unsure.</p>
+                    <select id="profile-state" value={form.state ?? ''} onChange={e => update('state', e.target.value || undefined)} aria-describedby="state-help" className="select-field mt-2 min-h-11 w-full">
+                      <option value="">Not sure / skip</option>
+                      {STATES.map(state => <option key={state} value={state}>{state}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="profile-district" className="block text-sm font-semibold text-charcoal-800">District <span className="font-normal text-charcoal-700/60">(optional)</span></label>
+                    <p id="district-help" className="mt-1 text-xs text-charcoal-700/70">Some local schemes depend on your district.</p>
+                    <input id="profile-district" type="text" value={form.district ?? ''} onChange={e => update('district', e.target.value || undefined)} aria-describedby="district-help" className="input-field mt-2 min-h-11 w-full" autoComplete="address-level2" />
+                  </div>
+                </fieldset>
+              )}
+
+              {step === 1 && (
+                <fieldset className="mt-4 space-y-4">
+                  <legend className="sr-only">Education details</legend>
+                  <div>
+                    <label htmlFor="profile-education" className="block text-sm font-semibold text-charcoal-800">Highest education completed</label>
+                    <p id="education-help" className="mt-1 text-xs text-charcoal-700/70">Schemes may have different study-level requirements. Leave it blank if you are not sure.</p>
+                    <select id="profile-education" value={form.education ?? ''} onChange={e => update('education', e.target.value || undefined)} aria-describedby="education-help" className="select-field mt-2 min-h-11 w-full">
+                      <option value="">Not sure / skip</option>
+                      {EDUCATION_LEVELS.map(level => <option key={level} value={level}>{level}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="profile-course" className="block text-sm font-semibold text-charcoal-800">Course or field of study <span className="font-normal text-charcoal-700/60">(optional)</span></label>
+                    <p id="course-help" className="mt-1 text-xs text-charcoal-700/70">This helps compare course-specific requirements.</p>
+                    <input id="profile-course" type="text" value={form.course ?? ''} onChange={e => update('course', e.target.value || undefined)} aria-describedby="course-help" className="input-field mt-2 min-h-11 w-full" autoComplete="off" />
+                  </div>
+                  <div>
+                    <label htmlFor="profile-age" className="block text-sm font-semibold text-charcoal-800">Age <span className="font-normal text-charcoal-700/60">(optional)</span></label>
+                    <p id="age-help" className="mt-1 text-xs text-charcoal-700/70">Some schemes set age limits. We only use this answer to compare those requirements.</p>
+                    <input id="profile-age" type="number" value={form.age ?? ''} onChange={e => update('age', e.target.value === '' ? undefined : Number(e.target.value))} min={1} max={120} step={1} aria-invalid={!!validationError} aria-describedby={validationError ? 'age-error' : 'age-help'} className="input-field mt-2 min-h-11 w-full" inputMode="numeric" />
+                  </div>
+                  <div>
+                    <label htmlFor="profile-student" className="block text-sm font-semibold text-charcoal-800">Currently enrolled as a student? <span className="font-normal text-charcoal-700/60">(optional)</span></label>
+                    <select id="profile-student" value={form.student_status === undefined ? '' : form.student_status ? 'yes' : 'no'} onChange={e => update('student_status', e.target.value === '' ? undefined : e.target.value === 'yes')} className="select-field mt-2 min-h-11 w-full">
+                      <option value="">Not sure / skip</option>
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                    </select>
+                  </div>
+                </fieldset>
+              )}
+
+              {step === 2 && (
+                <fieldset className="mt-4">
+                  <legend className="sr-only">Category details</legend>
+                  <label htmlFor="profile-category" className="block text-sm font-semibold text-charcoal-800">Social category, if applicable</label>
+                  <p id="category-help" className="mt-1 text-xs text-charcoal-700/70">
+                    This can be sensitive. Some schemes have category-specific requirements. You may skip this; relevant results will say they need verification.
+                  </p>
+                  <select id="profile-category" value={form.category ?? ''} onChange={e => update('category', e.target.value || undefined)} aria-describedby="category-help" className="select-field mt-2 min-h-11 w-full">
+                    <option value="">Prefer not to say / not sure</option>
+                    {CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}
+                  </select>
+                </fieldset>
+              )}
+
+              {step === 3 && (
+                <fieldset className="mt-4">
+                  <legend className="sr-only">Income details</legend>
+                  <label htmlFor="profile-income" className="block text-sm font-semibold text-charcoal-800">Approximate annual household income <span className="font-normal text-charcoal-700/60">(₹, optional)</span></label>
+                  <p id="income-help" className="mt-1 text-xs text-charcoal-700/70">
+                    Income limits are common in scheme rules. This is sensitive information; you can skip it and check the requirements later.
+                  </p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <span aria-hidden="true" className="text-sm font-semibold text-charcoal-700">₹</span>
+                    <input id="profile-income" type="number" value={form.annual_income ?? ''} onChange={e => update('annual_income', e.target.value === '' ? undefined : Number(e.target.value))} min={0} step={1000} aria-invalid={!!validationError} aria-describedby={validationError ? 'income-error' : 'income-help'} className="input-field min-h-11 w-full" inputMode="decimal" />
+                  </div>
+                </fieldset>
+              )}
+
+              {validationError && (
+                <p id={step === 1 ? 'age-error' : 'income-error'} role="alert" className="mt-3 text-sm font-medium text-red-700">
+                  {validationError}
+                </p>
+              )}
+              <p className="mt-4 text-xs text-charcoal-700/60">Every answer is optional. Leaving a detail blank means schemes that depend on it may need verification.</p>
+            </>
+          ) : (
+            <section aria-labelledby="review-heading">
+              <h2 ref={headingRef} tabIndex={-1} id="review-heading" className="text-lg font-bold text-charcoal-900 outline-none">Review before checking matches</h2>
+              <p className="mt-1 text-sm text-charcoal-700/70">Check each answer. Use an Edit button to change it; unanswered details will remain unknown.</p>
+              <div className="mt-4 space-y-3">
+                {[
+                  { title: 'Location', index: 0, values: [['State', form.state], ['District', form.district]] },
+                  { title: 'Education', index: 1, values: [['Education', form.education], ['Course', form.course], ['Age', form.age], ['Currently a student', form.student_status]] },
+                  { title: 'Category', index: 2, values: [['Social category', form.category]] },
+                  { title: 'Income', index: 3, values: [['Annual household income', form.annual_income === undefined ? undefined : `₹${form.annual_income.toLocaleString('en-IN')}`]] },
+                ].map(section => (
+                  <div key={section.title} className="rounded-xl border border-linen-300 bg-white p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="font-semibold text-charcoal-900">{section.title}</h3>
+                      <button type="button" onClick={() => setStep(section.index)} className="min-h-10 rounded-lg border border-charcoal-700 px-3 text-sm font-semibold text-charcoal-800 hover:bg-linen-100 focus:outline-none focus:ring-2 focus:ring-charcoal-800">
+                        Edit {section.title.toLowerCase()}
+                      </button>
+                    </div>
+                    <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+                      {section.values.map(([label, value]) => (
+                        <div key={label}>
+                          <dt className="text-xs text-charcoal-700/60">{label}</dt>
+                          <dd className="text-sm font-medium text-charcoal-900">{displayAnswer(value)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 rounded-lg bg-linen-100 p-3 text-xs text-charcoal-800">
+                Only the answers shown above are sent for eligibility evaluation. This action does not save them to the shared profile.
+              </p>
+              {submitError && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{submitError}</p>}
+            </section>
+          )}
+
+          <div className="mt-6 flex flex-col-reverse gap-3 border-t border-linen-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <button type="button" onClick={goBack} disabled={step === 0 || submitting} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-linen-400 px-4 text-sm font-semibold text-charcoal-800 disabled:cursor-not-allowed disabled:opacity-50">
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+              Back
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('results')}
-              className="btn-terracotta"
-            >
-              See possible matches
-            </button>
-            {saved && (
-              <motion.span
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                className="text-sage-600 text-sm font-medium"
-              >
-                ✓ Saved
-              </motion.span>
+            {step < STEPS.length ? (
+              <button type="button" onClick={continueFlow} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-charcoal-800 px-5 text-sm font-semibold text-white hover:bg-charcoal-700 focus:outline-none focus:ring-2 focus:ring-charcoal-800 focus:ring-offset-2">
+                Continue
+                <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              </button>
+            ) : (
+              <button type="submit" disabled={submitting} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-terracotta-500 px-5 text-sm font-semibold text-white hover:bg-terracotta-600 disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-terracotta-600 focus:ring-offset-2">
+                <CurrentIcon aria-hidden="true" className="h-4 w-4" />
+                {submitting ? 'Checking…' : 'Check possible matches'}
+              </button>
             )}
-            {saveError && <span className="text-red-600 text-sm font-medium">{saveError}</span>}
           </div>
         </form>
       </motion.div>
