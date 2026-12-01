@@ -18,13 +18,9 @@ app = FastAPI(
     description="SchemeSaathi: AI Government Scheme Navigator",
 )
 
-# Ensure tables and baseline records exist for both runtime and tests.
+# Initialize tables and baseline records once when the application is loaded.
+# This also keeps direct TestClient usage in the test suite self-contained.
 init_database()
-
-
-@app.on_event("startup")
-def on_startup() -> None:
-    init_database()
 
 
 app.add_middleware(
