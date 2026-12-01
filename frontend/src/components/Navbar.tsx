@@ -8,11 +8,10 @@ interface NavbarProps {
 }
 
 const NAV_ITEMS: { id: PageId; label: string }[] = [
-  { id: 'home', label: 'Home' },
   { id: 'schemes', label: 'Find schemes' },
-  { id: 'results', label: 'Check eligibility' },
-  { id: 'assistant', label: 'Ask a question' },
   { id: 'profile', label: 'My details' },
+  { id: 'documents', label: 'Documents' },
+  { id: 'assistant', label: 'Ask' },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
@@ -31,7 +30,10 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [mobileOpen]);
 
-  const isActive = (tab: PageId) => activeTab === tab || (tab === 'schemes' && activeTab === 'scheme-details');
+  const isActive = (tab: PageId) =>
+    activeTab === tab ||
+    (tab === 'schemes' && activeTab === 'scheme-details') ||
+    (tab === 'profile' && activeTab === 'results');
   const selectTab = (tab: PageId) => {
     onSelectTab(tab);
     setMobileOpen(false);

@@ -22,6 +22,8 @@ export const App: React.FC = () => {
   const [selectedSchemeId, setSelectedSchemeId] = useState<string>('KA-SCHOLARSHIP-001');
   const [userProfile, setUserProfile] = useState<UserProfile>(MOCK_PROFILE);
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
+  const [evaluationError, setEvaluationError] = useState<string | null>(null);
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [evaluationResults, setEvaluationResults] = useState<SchemeEligibilityResult[]>([]);
 
   useEffect(() => {
@@ -32,9 +34,14 @@ export const App: React.FC = () => {
         const profile = await fetchProfile();
         if (!active) return;
         setUserProfile(profile);
+        setBackendUnavailable(false);
         runEvaluation(profile);
       } catch (error) {
         console.error('Failed to fetch profile from backend:', error);
+        if (active) {
+          setBackendUnavailable(true);
+          runEvaluation(MOCK_PROFILE);
+        }
       }
     };
 
@@ -48,20 +55,20 @@ export const App: React.FC = () => {
   // Re-run evaluation whenever userProfile changes
   const runEvaluation = async (profileToEvaluate: UserProfile = userProfile) => {
     setIsEvaluating(true);
+    setEvaluationError(null);
     try {
       const response = await checkEligibility(profileToEvaluate);
       setEvaluationResults(response.results || []);
+      setBackendUnavailable(false);
     } catch (error) {
       console.error('Eligibility check failed:', error);
       setEvaluationResults([]);
+      setEvaluationError('Eligibility results could not be loaded. Check your connection and try again.');
+      setBackendUnavailable(true);
     } finally {
       setIsEvaluating(false);
     }
   };
-
-  useEffect(() => {
-    runEvaluation(MOCK_PROFILE);
-  }, []);
 
   const handleNavigate = (page: PageId, data?: any) => {
     if (page === 'scheme-details') {
@@ -91,6 +98,21 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col selection:bg-blue-100 selection:text-blue-950">
       <Navbar activeTab={activeTab} onSelectTab={handleNavigate} />
+      <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-950">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p role={backendUnavailable ? 'alert' : 'note'}>
+            <span className="font-semibold">{backendUnavailable ? 'Backend unavailable.' : 'Demo build.'}</span>{' '}
+            {backendUnavailable
+              ? 'Some pages may show example data or may not load.'
+              : 'Some profile, scheme, and source content is example data. Confirm current requirements with the official authority.'}
+          </p>
+          {backendUnavailable && (
+            <button type="button" onClick={() => window.location.reload()} className="min-h-10 self-start rounded-md border border-amber-800 px-3 font-semibold hover:bg-amber-100 sm:self-auto">
+              Retry connection
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto py-4 sm:py-6">
@@ -177,6 +199,7 @@ export const App: React.FC = () => {
                 userProfile={userProfile}
                 results={evaluationResults}
                 isLoading={isEvaluating}
+                error={evaluationError}
                 onReEvaluate={() => runEvaluation()}
                 onNavigate={handleNavigate}
               />

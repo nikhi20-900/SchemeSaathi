@@ -14,24 +14,23 @@ interface SchemesProps {
 export default function Schemes({ onNavigate }: SchemesProps) {
   const [schemes, setSchemes] = useState<Scheme[]>([]);
   const [loading, setLoading] = useState(true);
+  const [usingExampleData, setUsingExampleData] = useState(false);
   const [search, setSearch] = useState('');
   const [stateFilter, setStateFilter] = useState<string>('all');
 
   useEffect(() => {
-    // Try backend first, fallback to mock data
     async function load() {
       try {
         const res = await fetch('/api/eligibility/schemes');
-        if (res.ok) {
-          const data = await res.json();
-          setSchemes(data.schemes || []);
-        } else {
-          setSchemes(MOCK_SCHEMES);
-        }
+        if (!res.ok) throw new Error('Scheme service unavailable');
+        const data = await res.json();
+        setSchemes(data.schemes || []);
       } catch {
         setSchemes(MOCK_SCHEMES);
+        setUsingExampleData(true);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     }
     load();
   }, []);
@@ -41,8 +40,8 @@ export default function Schemes({ onNavigate }: SchemesProps) {
   const filtered = schemes.filter(s => {
     const matchesSearch = !search ||
       s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.description.toLowerCase().includes(search.toLowerCase()) ||
-      s.department.toLowerCase().includes(search.toLowerCase());
+      (s.description || '').toLowerCase().includes(search.toLowerCase()) ||
+      (s.department || '').toLowerCase().includes(search.toLowerCase());
     const matchesState = stateFilter === 'all' || s.state === stateFilter;
     return matchesSearch && matchesState;
   });
@@ -53,6 +52,11 @@ export default function Schemes({ onNavigate }: SchemesProps) {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <h1 className="text-2xl font-bold text-charcoal-900 mb-1">Find schemes</h1>
+        {usingExampleData && (
+          <p role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Showing example scheme data because the live scheme service could not be reached.
+          </p>
+        )}
         <p className="text-sm text-charcoal-700/70 mb-6">
           Browse Karnataka and central government schemes. Search by scheme name, purpose, or department, then open a scheme to review its requirements and source.
         </p>

@@ -21,6 +21,7 @@ interface Message {
     page: PageId;
     data?: any;
   };
+  isFallback?: boolean;
 }
 
 const SAMPLE_QUESTIONS = [
@@ -186,6 +187,7 @@ export default function Assistant({ onNavigate, userProfile }: AssistantProps) {
         id: (Date.now() + 1).toString(),
         sender: 'assistant',
         text: match.text,
+        isFallback: true,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         evidence: match.evidence,
         suggestedAction: match.action,
@@ -258,6 +260,11 @@ export default function Assistant({ onNavigate, userProfile }: AssistantProps) {
 
             {/* Bubble Content */}
             <div className={`max-w-[85%] sm:max-w-[75%] space-y-2`}>
+              {msg.isFallback && (
+                <p className="text-xs font-semibold text-amber-800" role="status">
+                  Example response — the assistant service is unavailable.
+                </p>
+              )}
               <div
                 className={`p-4 rounded-2xl text-sm leading-relaxed ${
                   msg.sender === 'user'

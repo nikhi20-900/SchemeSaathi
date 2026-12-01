@@ -17,6 +17,10 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      aria-busy="true"
       className="flex flex-col items-center justify-center py-16 px-8"
     >
       <motion.div
@@ -51,6 +55,8 @@ export const ErrorState: React.FC<{ message: string; onRetry?: () => void }> = (
   <motion.div
     initial={{ opacity: 0 }}
     animate={{ opacity: 1 }}
+    role="alert"
+    aria-live="assertive"
     className="flex flex-col items-center justify-center py-16 px-8 text-center"
   >
     <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center mb-4">
@@ -58,7 +64,7 @@ export const ErrorState: React.FC<{ message: string; onRetry?: () => void }> = (
     </div>
     <p className="text-sm text-charcoal-700 mb-4">{message}</p>
     {onRetry && (
-      <button onClick={onRetry} className="btn-secondary text-xs">
+      <button type="button" onClick={onRetry} className="btn-secondary text-xs">
         Try Again
       </button>
     )}
@@ -71,6 +77,8 @@ export const EmptyState: React.FC<{ title: string; description: string; action?:
   <motion.div
     initial={{ opacity: 0 }}
     animate={{ opacity: 1 }}
+    role="status"
+    aria-live="polite"
     className="flex flex-col items-center justify-center py-16 px-8 text-center"
   >
     <div className="w-16 h-16 rounded-2xl bg-linen-200 flex items-center justify-center mb-4">
