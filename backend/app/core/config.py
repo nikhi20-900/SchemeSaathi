@@ -89,10 +89,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_environment_configuration(self) -> "Settings":
+        errors: list[str] = []
         if not self.CORS_ORIGINS:
             if self.ENVIRONMENT in DEPLOYED_ENVIRONMENTS:
-                raise ValueError("CORS_ORIGINS must be explicitly configured in staging and production")
-            self.CORS_ORIGINS = DEVELOPMENT_CORS_ORIGINS.copy()
+                errors.append("CORS_ORIGINS must be explicitly configured in staging and production")
+            else:
+                self.CORS_ORIGINS = DEVELOPMENT_CORS_ORIGINS.copy()
 
         secret = self.JWT_SECRET.get_secret_value() if self.JWT_SECRET else None
         if secret:
@@ -101,10 +103,12 @@ class Settings(BaseSettings):
                 or secret.lower() in WEAK_JWT_SECRETS
                 or len(set(secret)) < 12
             ):
-                raise ValueError("JWT_SECRET must be at least 32 characters and not a weak or placeholder value")
+                errors.append("JWT_SECRET must be at least 32 characters and not a weak or placeholder value")
         elif self.ENVIRONMENT in DEPLOYED_ENVIRONMENTS:
-            raise ValueError("JWT_SECRET is required in staging and production")
+            errors.append("JWT_SECRET is required in staging and production")
 
+        if errors:
+            raise ValueError("; ".join(errors))
         return self
 
 
