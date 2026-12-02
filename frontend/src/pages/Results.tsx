@@ -107,7 +107,7 @@ export default function Results({
                 )}
               </div>
               <p className="text-xs text-charcoal-700/60 mt-0.5">
-                Age: {userProfile.age} yrs · {userProfile.education} ({userProfile.course || 'General'}) · {userProfile.state} · Income: ₹{userProfile.annual_income?.toLocaleString('en-IN') || 0}/yr
+                Age: {userProfile.age ?? 'Not provided'}{userProfile.age !== undefined ? ' yrs' : ''} · {userProfile.education || 'Education not provided'} ({userProfile.course || 'Course not provided'}) · {userProfile.state || 'State not provided'} · Income: {userProfile.annual_income !== undefined ? `₹${userProfile.annual_income.toLocaleString('en-IN')}/yr` : 'Not provided'}
               </p>
             </div>
           </div>

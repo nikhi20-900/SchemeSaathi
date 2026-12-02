@@ -6,18 +6,21 @@
 // ─── User Profile ───────────────────────────────────────
 
 export interface UserProfile {
-  id?: string;
-  name: string;
-  age: number;
-  state: string;
+  id?: string | number;
+  name?: string;
+  age?: number;
+  state?: string;
   district?: string;
-  education: string;
-  course: string;
-  annual_income: number;
-  student_status: boolean;
-  category: string;
+  education?: string;
+  course?: string;
+  annual_income?: number;
+  student_status?: boolean;
+  category?: string;
   [key: string]: any; // Allow extra fields for eligibility
 }
+
+/** In-session profile answers; omitted values remain unknown to eligibility checks. */
+export type UserProfileDraft = UserProfile;
 
 // ─── Schemes ────────────────────────────────────────────
 
