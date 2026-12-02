@@ -272,7 +272,7 @@ export default function Profile({ profile, onUseDetails }: ProfileProps) {
                     </div>
                     <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
                       {section.values.map(([label, value]) => (
-                        <div key={label}>
+                        <div key={String(label)}>
                           <dt className="text-xs text-charcoal-700/60">{label}</dt>
                           <dd className="text-sm font-medium text-charcoal-900">{displayAnswer(value)}</dd>
                         </div>
