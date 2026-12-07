@@ -1,4 +1,9 @@
 # SchemeSaathi 🇮🇳
+
+> **At a glance:** A government-scheme navigator prototype with a deterministic eligibility engine and React interface. The team has merged the eligibility engine and frontend; the README tracks RAG and OCR as work in progress.
+>
+> [Implemented features](#-features-implemented-till-now) · [Demo walkthrough](docs/demo.md) · [Setup](#-getting-started) · [Team responsibilities](#-4-member-team-ownership--status)
+
 ## AI-Powered Government Scheme Navigator & Deterministic Eligibility Engine
 
 SchemeSaathi is an AI-powered Government Scheme Navigator for Indian citizens, combining natural language comprehension, OCR-driven document intelligence, and a **deterministic rules engine** to evaluate welfare eligibility against published government criteria with zero AI hallucinations.
