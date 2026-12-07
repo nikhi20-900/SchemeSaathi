@@ -6,7 +6,7 @@
 
 ## AI-Powered Government Scheme Navigator & Deterministic Eligibility Engine
 
-SchemeSaathi is an AI-powered Government Scheme Navigator for Indian citizens, combining natural language comprehension, OCR-driven document intelligence, and a **deterministic rules engine** to evaluate welfare eligibility against published government criteria with zero AI hallucinations.
+SchemeSaathi is a government-scheme navigator prototype for Indian citizens. Its implemented components include a **deterministic rules engine** and frontend; natural-language retrieval and OCR are still in progress. Correct eligibility decisions depend on accurate, current source rules and input data.
 
 > **PROJECT STATUS: PHASE 2 (CORE MODULE IMPLEMENTATION)**  
 > - ✅ **Member 2 (Eligibility Engine)**: Fully implemented, tested (48 tests), merged to `main` via [PR #6](https://github.com/nikhi20-900/SchemeSaathi/pull/6).
