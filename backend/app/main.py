@@ -25,6 +25,7 @@ init_database()
 
 app.add_middleware(
     CORSMiddleware,
+    # Settings rejects wildcard and invalid origins before the app is created.
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
