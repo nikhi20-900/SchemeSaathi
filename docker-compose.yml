@@ -6,12 +6,15 @@ services:
       context: ./backend
     ports:
       - "8000:8000"
+    volumes:
+      - uploads:/app/uploads
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/schemesaathi
+      - DATABASE_URL=postgresql+psycopg://postgres:postgres@db:5432/schemesaathi
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - JWT_SECRET=${JWT_SECRET:-}
       - ENVIRONMENT=${ENVIRONMENT:-development}
       - CORS_ORIGINS=${CORS_ORIGINS:-}
+      - ANONYMOUS_SESSION_TTL_DAYS=${ANONYMOUS_SESSION_TTL_DAYS:-30}
     depends_on:
       db:
         condition: service_healthy
@@ -43,3 +46,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

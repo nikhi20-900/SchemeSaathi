@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     JWT_SECRET: SecretStr | None = None
     ENVIRONMENT: str = "development"
     CORS_ORIGINS: list[str] = Field(default_factory=list)
+    ANONYMOUS_SESSION_TTL_DAYS: int = Field(default=30, ge=1, le=365)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -110,6 +111,10 @@ class Settings(BaseSettings):
         if errors:
             raise ValueError("; ".join(errors))
         return self
+
+    @property
+    def is_deployed(self) -> bool:
+        return self.ENVIRONMENT in DEPLOYED_ENVIRONMENTS
 
 
 settings = Settings()

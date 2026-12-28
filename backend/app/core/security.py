@@ -1,21 +1,16 @@
-"""
-Security and JWT Authentication utilities.
-Managed by: Core / Member 4
+"""Opaque credentials for anonymous user sessions."""
 
-Future responsibility:
-Implement JWT token generation, validation, and password hashing in later phases.
-"""
+from __future__ import annotations
 
-def create_access_token(data: dict) -> str:
-    """
-    Placeholder: Generate JWT access token.
-    To be implemented in future integration phase.
-    """
-    return "placeholder-jwt-token"
+import hashlib
+import secrets
 
-def verify_access_token(token: str) -> dict:
-    """
-    Placeholder: Verify and decode JWT token.
-    To be implemented in future integration phase.
-    """
-    return {"sub": "placeholder-user"}
+
+def create_session_token() -> str:
+    """Create a high-entropy credential that is safe to send only in a cookie."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_session_token(token: str) -> str:
+    """Return the one-way lookup key stored in the database."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
