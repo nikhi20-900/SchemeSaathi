@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Navbar } from './components/Navbar';
 import Home from './pages/Home';
@@ -9,7 +9,7 @@ import Assistant from './pages/Assistant';
 import Documents from './pages/Documents';
 import Results from './pages/Results';
 import Evidence from './pages/Evidence';
-import { checkEligibility } from './services/api';
+import { checkEligibility, fetchProfile, saveProfile } from './services/api';
 import type { PageId, UserProfile, SchemeEligibilityResult } from './types';
 
 export const App: React.FC = () => {
@@ -20,6 +20,22 @@ export const App: React.FC = () => {
   const [evaluationError, setEvaluationError] = useState<string | null>(null);
   const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [evaluationResults, setEvaluationResults] = useState<SchemeEligibilityResult[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchProfile()
+      .then(profile => {
+        if (active) setUserProfile(profile);
+      })
+      .catch(error => {
+        console.error('Could not load the current session profile:', error);
+        if (active) setBackendUnavailable(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Re-run evaluation whenever userProfile changes
   const runEvaluation = async (profileToEvaluate: UserProfile = userProfile) => {
@@ -51,18 +67,18 @@ export const App: React.FC = () => {
   };
 
   const handleUseProfile = async (draft: UserProfile) => {
-    setUserProfile(draft);
-    await runEvaluation(draft);
+    const savedProfile = await saveProfile(draft);
+    setUserProfile(savedProfile);
+    await runEvaluation(savedProfile);
     setActiveTab('results');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleUpdateProfile = (updatedFields: Partial<UserProfile>) => {
-    setUserProfile(prev => {
-      const updated = { ...prev, ...updatedFields };
-      runEvaluation(updated);
-      return updated;
-    });
+  const handleUpdateProfile = async (updatedFields: Partial<UserProfile>) => {
+    const savedProfile = await saveProfile({ ...userProfile, ...updatedFields });
+    const updatedProfile = { ...savedProfile, ...updatedFields };
+    setUserProfile(updatedProfile);
+    await runEvaluation(updatedProfile);
   };
 
   return (

@@ -102,12 +102,22 @@ SchemeSaathi is a government-scheme navigator prototype for Indian citizens. Its
 
 ---
 
+## 🔐 Anonymous Session Privacy
+
+The backend now assigns each browser an expiring anonymous session. Profile and
+uploaded-document data are scoped to that session; no shared citizen profile is
+seeded. Clearing browser cookies or letting the session expire ends access
+because there is no account recovery. Existing database records are preserved
+under isolated legacy owners during migration. See
+[docs/identity-sessions.md](./docs/identity-sessions.md) for the identity model
+and transition details.
+
 ## 🔄 End-to-End Demo Workflow
 
 ```text
 Landing (Home)
   ↓
-Citizen Profile Setup (Nikhil Kumar, Age 20, Karnataka, Category 2A, ₹2,40,000/yr)
+Citizen Profile Setup (information entered by the current visitor)
   ↓
 AI Scheme Navigator (Ask questions & receive grounded citations)
   ↓

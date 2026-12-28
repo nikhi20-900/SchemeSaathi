@@ -117,10 +117,8 @@ export default function Profile({ profile, onUseDetails }: ProfileProps) {
             <div>
               <p className="font-semibold">Demo profile and data notice</p>
               <p className="mt-1">
-                The backend profile page uses one shared demo profile and does not separate visitors by account.
-                This guided flow does not load or save that profile. Your answers stay in this page while you use it;
-                when you choose “Check possible matches”, the answers you provided are sent to the demo eligibility service.
-                Do not enter sensitive details you would not want sent to this demo service.
+                Your answers are saved to this browser’s anonymous profile and are separated from other sessions.
+                There is no account recovery; clearing this site’s cookies or letting the session expire ends access.
               </p>
             </div>
           </div>

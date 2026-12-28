@@ -14,33 +14,73 @@ import type {
 } from '../types';
 
 const API_BASE = '/api';
+let anonymousSessionPromise: Promise<void> | null = null;
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const payload = await res.json();
+    if (typeof payload.detail === 'string') return payload.detail;
+  } catch {
+    // Use the status-based message when the server response is not JSON.
+  }
+  return fallback;
+}
+
+async function initializeAnonymousSession(): Promise<void> {
+  if (!anonymousSessionPromise) {
+    anonymousSessionPromise = fetch(`${API_BASE}/auth/session`, {
+      method: 'POST',
+      credentials: 'include',
+    }).then(async res => {
+      if (!res.ok) {
+        throw new Error(await readErrorMessage(res, `Session setup failed (${res.status}).`));
+      }
+    }).catch(error => {
+      anonymousSessionPromise = null;
+      throw error;
+    });
+  }
+  return anonymousSessionPromise;
+}
 
 // ─── Generic fetch wrapper ──────────────────────────────
 
-async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
+async function apiFetch<T>(
+  url: string,
+  options?: RequestInit,
+  requiresSession = false,
+): Promise<T> {
+  if (requiresSession) await initializeAnonymousSession();
+
+  const headers = new Headers(options?.headers);
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const send = () => fetch(url, {
+    ...options,
+    headers,
+    credentials: 'include',
+  });
+
   let res: Response;
   try {
-    const headers = new Headers(options?.headers);
-    if (!headers.has('Content-Type')) {
-      headers.set('Content-Type', 'application/json');
-    }
-    res = await fetch(url, {
-      ...options,
-      headers,
-    });
+    res = await send();
   } catch {
     throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
   }
 
-  if (!res.ok) {
-    let message = `Request failed (${res.status}). Please try again.`;
+  if (requiresSession && res.status === 401) {
+    anonymousSessionPromise = null;
+    await initializeAnonymousSession();
     try {
-      const payload = await res.json();
-      if (typeof payload.detail === 'string') message = payload.detail;
+      res = await send();
     } catch {
-      // Keep the safe status-based message when the server response is not JSON.
+      throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
     }
-    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, `Request failed (${res.status}). Please try again.`));
   }
 
   return res.json();
@@ -55,14 +95,14 @@ export async function fetchHealth() {
 // ─── Profile ────────────────────────────────────────────
 
 export async function fetchProfile(): Promise<UserProfile> {
-  return apiFetch<UserProfile>(`${API_BASE}/profile`);
+  return apiFetch<UserProfile>(`${API_BASE}/profile`, undefined, true);
 }
 
 export async function saveProfile(profile: UserProfile): Promise<UserProfile> {
   return apiFetch<UserProfile>(`${API_BASE}/profile`, {
     method: 'POST',
     body: JSON.stringify(profile),
-  });
+  }, true);
 }
 
 // ─── Schemes ────────────────────────────────────────────
@@ -120,11 +160,28 @@ export interface DocumentUploadResult {
 export async function uploadDocument(file: File): Promise<DocumentUploadResult> {
   const formData = new FormData();
   formData.append('file', file);
-  const res = await fetch(`${API_BASE}/documents/upload`, {
+  await initializeAnonymousSession();
+  const sendUpload = () => fetch(`${API_BASE}/documents/upload`, {
     method: 'POST',
     body: formData,
+    credentials: 'include',
   });
-  if (!res.ok) throw new Error(`Upload failed: ${res.statusText}`);
+  let res: Response;
+  try {
+    res = await sendUpload();
+  } catch {
+    throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
+  }
+  if (res.status === 401) {
+    anonymousSessionPromise = null;
+    await initializeAnonymousSession();
+    try {
+      res = await sendUpload();
+    } catch {
+      throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
+    }
+  }
+  if (!res.ok) throw new Error(await readErrorMessage(res, `Upload failed (${res.status}).`));
   return res.json() as Promise<DocumentUploadResult>;
 }
 

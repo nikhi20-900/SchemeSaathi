@@ -4,8 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database.connection import Base, SessionLocal, engine
+from app.database.migrations import upgrade_database
 from app.eligibility.scheme_rules import EXAMPLE_SCHEMES
-from app.models import Document, EligibilityRule, Evidence, Scheme, SchemeChunk, UserProfile
+from app.models import Document, EligibilityRule, Evidence, Scheme, SchemeChunk
 
 
 REQUIRED_DOCUMENTS = {
@@ -17,19 +18,6 @@ REQUIRED_DOCUMENTS = {
     "IN-PMKVY-001": [
         ("Aadhaar", "Valid Aadhaar card linked with bank details"),
     ],
-}
-
-
-DEFAULT_PROFILE = {
-    "name": "Nikhil Kumar",
-    "age": 20,
-    "state": "Karnataka",
-    "district": "Bengaluru Urban",
-    "education": "Undergraduate",
-    "course": "BCA",
-    "annual_income": 240000.0,
-    "student_status": True,
-    "category": "2A",
 }
 
 
@@ -103,10 +91,6 @@ def seed_database(db: Session) -> None:
                 )
             )
 
-    has_profile = db.execute(select(UserProfile.id).limit(1)).first()
-    if not has_profile:
-        db.add(UserProfile(**DEFAULT_PROFILE))
-
     db.commit()
 
     # Seed scheme chunks if scheme_chunks table is empty
@@ -120,6 +104,7 @@ def seed_database(db: Session) -> None:
 
 
 def init_database() -> None:
+    upgrade_database(engine)
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:

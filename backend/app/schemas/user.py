@@ -6,15 +6,15 @@ from pydantic import BaseModel, ConfigDict
 
 
 class UserProfileBase(BaseModel):
-    name: str = "Nikhil Kumar"
-    age: int = 20
-    state: str = "Karnataka"
-    district: Optional[str] = "Bengaluru Urban"
-    education: str = "Undergraduate"
-    course: str = "BCA"
-    annual_income: float = 240000.0
-    student_status: bool = True
-    category: str = "2A"
+    name: Optional[str] = None
+    age: Optional[int] = None
+    state: Optional[str] = None
+    district: Optional[str] = None
+    education: Optional[str] = None
+    course: Optional[str] = None
+    annual_income: Optional[float] = None
+    student_status: Optional[bool] = None
+    category: Optional[str] = None
 
 
 class UserProfileCreate(UserProfileBase):

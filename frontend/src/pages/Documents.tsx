@@ -19,7 +19,7 @@ import { uploadDocument, type DocumentUploadResult } from '../services/api';
 
 interface DocumentsProps {
   userProfile: UserProfile;
-  onUpdateProfile: (updatedFields: Partial<UserProfile>) => void;
+  onUpdateProfile: (updatedFields: Partial<UserProfile>) => Promise<void> | void;
   onNavigate: (page: PageId, data?: any) => void;
 }
 
@@ -151,20 +151,22 @@ export default function Documents({
     setAppliedSuccessfully(false);
   };
 
-  const handleApplyToProfile = () => {
+  const handleApplyToProfile = async () => {
     if (!selectedDoc) return;
-    
-    // Apply updates to citizen profile
-    onUpdateProfile({
-      [selectedDoc.unlockRule.field]: selectedDoc.unlockRule.value,
-    });
 
-    setAppliedSuccessfully(true);
+    setUploadError(null);
+    try {
+      await onUpdateProfile({
+        [selectedDoc.unlockRule.field]: selectedDoc.unlockRule.value,
+      });
+      setAppliedSuccessfully(true);
 
-    // Automatically navigate to updated results after a brief acknowledgement
-    setTimeout(() => {
-      onNavigate('results');
-    }, 900);
+      setTimeout(() => {
+        onNavigate('results');
+      }, 900);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Could not update your profile.');
+    }
   };
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {

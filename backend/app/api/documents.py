@@ -10,8 +10,9 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_current_user
 from app.database.connection import get_db
-from app.models import Document, UserProfile
+from app.models import Document, User, UserProfile
 from app.services.document_service import DocumentService
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -28,12 +29,16 @@ def _profile_dict(profile: UserProfile | None) -> dict:
     return {
         column.name: getattr(profile, column.name)
         for column in UserProfile.__table__.columns
-        if column.name != "id"
+        if column.name not in {"id", "user_id"}
     }
 
 
 @router.post("/upload")
-def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db)):
+def upload_document(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     extension = Path(file.filename or "").suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=415, detail="Only PDF, JPG, JPEG, and PNG files are supported.")
@@ -50,11 +55,14 @@ def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db))
     stored_path = UPLOAD_DIR / f"{uuid.uuid4().hex}{extension}"
     stored_path.write_bytes(content)
 
-    profile = db.execute(select(UserProfile).order_by(UserProfile.id.asc())).scalar_one_or_none()
+    profile = db.execute(
+        select(UserProfile).where(UserProfile.user_id == current_user.id)
+    ).scalar_one_or_none()
     document = Document(
         document_type=file.content_type or extension.lstrip("."),
         file_path=str(stored_path),
         profile_id=profile.id if profile else None,
+        user_id=current_user.id,
         verification_status="NEEDS_REVIEW",
         required=False,
     )
@@ -94,12 +102,24 @@ def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db))
 
 
 @router.post("/{document_id}/verify")
-def verify_document(document_id: str, db: Session = Depends(get_db)):
-    document = db.get(Document, int(document_id)) if document_id.isdigit() else None
+def verify_document(
+    document_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    document = db.execute(
+        select(Document).where(
+            Document.id == int(document_id),
+            Document.user_id == current_user.id,
+            Document.required.is_(False),
+        )
+    ).scalar_one_or_none() if document_id.isdigit() else None
     if document is None:
-        raise HTTPException(status_code=404, detail=f"Document '{document_id}' not found.")
+        raise HTTPException(status_code=404, detail="Document not found.")
 
-    profile = db.execute(select(UserProfile).order_by(UserProfile.id.asc())).scalar_one_or_none()
+    profile = db.execute(
+        select(UserProfile).where(UserProfile.user_id == current_user.id)
+    ).scalar_one_or_none()
     if not document.file_path or not Path(document.file_path).is_file():
         raise HTTPException(status_code=404, detail="Stored document file is no longer available.")
 
@@ -136,6 +156,7 @@ def verify_document(document_id: str, db: Session = Depends(get_db)):
 
 @router.get("/samples")
 def get_sample_documents(db: Session = Depends(get_db)):
+    """Return global required-document definitions, not citizen uploads."""
     samples = db.execute(
         select(Document)
         .where(Document.required.is_(True))
@@ -152,4 +173,56 @@ def get_sample_documents(db: Session = Depends(get_db)):
             }
             for sample in samples
         ]
+    }
+
+
+@router.get("")
+def list_documents(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    documents = db.execute(
+        select(Document)
+        .where(
+            Document.user_id == current_user.id,
+            Document.required.is_(False),
+        )
+        .order_by(Document.created_at.desc(), Document.id.desc())
+    ).scalars()
+    return {
+        "documents": [
+            {
+                "document_id": str(document.id),
+                "document_type": document.document_type,
+                "verification_status": document.verification_status,
+                "extracted_data": document.extracted_data or {},
+                "created_at": document.created_at,
+            }
+            for document in documents
+        ]
+    }
+
+
+@router.get("/{document_id}")
+def get_document(
+    document_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    document = db.execute(
+        select(Document).where(
+            Document.id == int(document_id),
+            Document.user_id == current_user.id,
+            Document.required.is_(False),
+        )
+    ).scalar_one_or_none() if document_id.isdigit() else None
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    return {
+        "document_id": str(document.id),
+        "document_type": document.document_type,
+        "verification_status": document.verification_status,
+        "extracted_data": document.extracted_data or {},
+        "created_at": document.created_at,
     }
