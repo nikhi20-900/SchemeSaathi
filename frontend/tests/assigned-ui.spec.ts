@@ -788,6 +788,7 @@ test('assistant prefills profile filters with override support and auto-scrolls 
   await page.route('**/api/profile', (route) =>
     route.fulfill({ json: { age: 20, state: 'Karnataka', category: '2A' } }),
   );
+  await page.reload();
   let release!: () => void;
   let gate: Promise<void> | null = null;
   const requests: any[] = [];
