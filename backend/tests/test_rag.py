@@ -640,3 +640,80 @@ def test_pdf_metadata_missing_file():
     from app.rag.pdf_extractor import extract_pdf_metadata
     meta = extract_pdf_metadata("/nonexistent/file.pdf")
     assert meta == {}
+
+
+# Assistant response transparency (#19); no real provider calls.
+def _synthetic_assistant_chunks():
+    return [{
+        "scheme_id": "EXAMPLE",
+        "content": "Example scheme information.",
+        "metadata": {
+            "scheme_name": "Example scheme",
+            "source_url": "https://example.org/reference",
+        },
+    }]
+
+
+@pytest.mark.parametrize("language", ["en", "hi", "kn"])
+def test_assistant_missing_key_reports_english_template(monkeypatch, language):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    result = LLMService.generate_explanation("Example query", _synthetic_assistant_chunks(), language)
+    assert result.mode == "retrieved_fallback"
+    assert result.language == "en"
+    assert "Example scheme information." in result.text
+
+
+@pytest.mark.parametrize("language", ["hi", "kn"])
+def test_assistant_no_chunks_reports_localized_fallback(monkeypatch, language):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    result = LLMService.generate_explanation("Example query", [], language)
+    assert result.mode == "retrieved_fallback"
+    assert result.language == language
+    assert result.text == get_no_results_message(language)
+
+
+@pytest.mark.parametrize(("provider_text", "expected_mode", "expected_language"), [
+    ("योजना की पात्रता की जानकारी", "generated", "hi"),
+    ("ಯೋಜನೆಯ ಅರ್ಹತೆಯ ಮಾಹಿತಿ", "generated", "kn"),
+    ("The scheme information is in English.", "generated", "en"),
+    ("   ", "retrieved_fallback", "en"),
+    (None, "retrieved_fallback", "en"),
+])
+def test_assistant_reports_provider_result_or_fallback(monkeypatch, provider_text, expected_mode, expected_language):
+    from types import SimpleNamespace
+    from google import genai
+    from app.core.config import settings
+
+    def generate_content(**kwargs):
+        if provider_text is None:
+            raise RuntimeError("Synthetic provider failure")
+        return SimpleNamespace(text=provider_text)
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "synthetic-key")
+    monkeypatch.setattr(genai, "Client", lambda **kwargs: SimpleNamespace(
+        models=SimpleNamespace(generate_content=generate_content)
+    ))
+    result = LLMService.generate_explanation("Example query", _synthetic_assistant_chunks(), "hi")
+    assert result.mode == expected_mode
+    assert result.language == expected_language
+    if expected_mode == "generated":
+        assert result.text == provider_text
+
+
+def test_assistant_http_contract_reports_fallback_language_and_preserves_sources(client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr("app.services.rag_service.retrieve_relevant_chunks", lambda **kwargs: _synthetic_assistant_chunks())
+    response = client.post("/api/assistant/query", json={"query": "Example query", "language": "hi"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["language"] == "hi"
+    assert data["response_mode"] == "retrieved_fallback"
+    assert data["response_language"] == "en"
+    assert data["sources"][0]["source_url"] == "https://example.org/reference"
+    assert data["disclaimer"] == get_disclaimer("hi")

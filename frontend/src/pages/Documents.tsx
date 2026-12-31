@@ -87,15 +87,31 @@ const SAMPLE_DOCUMENTS: DemoSampleDoc[] = [
   },
 ];
 
-export default function Documents() {
+type UploadReview = {
+  revision: number;
+  id: number;
+  filename: string;
+  progress: string | null;
+  result: DocumentUploadResult | null;
+  error: string;
+};
+const emptyReview = (revision: number): UploadReview => ({
+  revision, id: 0, filename: '', progress: null, result: null, error: '',
+});
+
+export default function Documents({ revision, profileSaving }: { revision: number; profileSaving: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const demoTrigger = useRef<HTMLButtonElement | null>(null);
   const demoHeading = useRef<HTMLHeadingElement>(null);
   const [selectedDoc, setSelectedDoc] = useState<DemoSampleDoc | null>(null);
-  const [result, setResult] = useState<DocumentUploadResult | null>(null);
-  const [error, setError] = useState('');
-  const [progress, setProgress] = useState<string | null>(null);
-  const [filename, setFilename] = useState('');
+  const [review, setReview] = useState(() => emptyReview(revision));
+  const nextUpload = useRef(0);
+  // Never show a previous profile/session's comparison, even before the effect runs.
+  const { result, error, progress, filename } =
+    review.revision === revision ? review : emptyReview(revision);
+  useEffect(() => {
+    setReview(current => current.revision === revision ? current : emptyReview(revision));
+  }, [revision]);
 
   useEffect(() => {
     if (selectedDoc) demoHeading.current?.focus();
@@ -109,31 +125,32 @@ export default function Documents() {
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (!file || profileSaving || progress) return;
     setSelectedDoc(null);
-    setResult(null);
-    setError('');
-    setFilename(file.name);
+    const id = ++nextUpload.current;
     const validation = validateDocument(file);
-    if (validation) {
-      setError(validation);
-      return;
-    }
-    setProgress('Preparing upload…');
+    setReview({
+      ...emptyReview(revision), id, filename: file.name,
+      error: validation || '', progress: validation ? null : 'Preparing upload…',
+    });
+    if (validation) return;
+    // Late completion or progress must not overwrite a newer review or resurrect
+    // sensitive details after the profile/session revision has been invalidated.
+    const updateReview = (changes: Partial<UploadReview>) => {
+      setReview(current => current.id === id && current.revision === revision
+        ? { ...current, ...changes } : current);
+    };
     try {
-      setResult(
-        await uploadDocument(file, (stage, percent) => {
-          setProgress(
-            stage === 'upload'
-              ? `Uploading document${percent == null ? '…' : ` — ${percent}%`}`
-              : 'Upload sent. Waiting for text extraction and profile comparison…',
-          );
-        }),
-      );
+      const response = await uploadDocument(file, (stage, percent) => {
+        updateReview({
+          progress: stage === 'upload'
+            ? `Uploading document${percent == null ? '…' : ` — ${percent}%`}`
+            : 'Upload sent. Waiting for text extraction and profile comparison…',
+        });
+      });
+      updateReview({ result: response, progress: null });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Document upload failed. Choose a file to try again.');
-    } finally {
-      setProgress(null);
+      updateReview({ error: e instanceof Error ? e.message : 'Document upload failed. Choose a file to try again.', progress: null });
     }
   };
 
@@ -141,7 +158,7 @@ export default function Documents() {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
       <h1 className="text-2xl font-bold">Your documents</h1>
       <p className="mt-2 text-slate-700">
-        Review text extracted from a document and how it compares with your entered details.
+        Review text extracted from a document and how it compares with your saved details at upload time. Saving your profile or changing sessions clears previous reviews.
       </p>
       <p
         role="note"
@@ -159,9 +176,9 @@ export default function Documents() {
         <button
           className="btn-primary"
           type="button"
-          aria-disabled={!!progress}
+          aria-disabled={!!progress || profileSaving}
           onClick={() => {
-            if (!progress) input.current?.click();
+            if (!progress && !profileSaving) input.current?.click();
           }}
           aria-describedby="file-requirements"
         >
@@ -173,14 +190,14 @@ export default function Documents() {
           accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
           hidden
           onChange={handleUpload}
-          disabled={!!progress}
+          disabled={!!progress || profileSaving}
         />
         {filename && <p className="mt-2 text-sm break-words">Selected: {filename}</p>}
         <div role="status" aria-live="polite" className="mt-3 text-sm">
-          {progress || (result ? 'Document processing finished. Review the results below.' : '')}
+          {profileSaving ? 'Wait for your profile save to finish before uploading.' : progress || (result ? 'Document processing finished. Review the results below.' : revision > 0 && !filename ? 'Earlier document reviews were cleared. Choose a document to compare with your saved profile.' : '')}
         </div>
-        {error && <ErrorState message={error} onRetry={() => input.current?.click()} />}
-        {result && (
+        {!profileSaving && error && <ErrorState message={error} onRetry={() => input.current?.click()} />}
+        {!profileSaving && result && (
           <section className="mt-4 border-t pt-4">
             <h3 className="font-bold">Uploaded document review</h3>
             <p className="text-sm mt-1 break-words">
@@ -212,7 +229,7 @@ export default function Documents() {
                       {c.field_name.replace(/_/g, ' ')} · {comparisonLabel(c.status)}
                     </p>
                     <p>Document: {displayValue(c.extracted_value)}</p>
-                    <p>Profile: {displayValue(c.profile_value)}</p>
+                    <p>Profile at comparison: {displayValue(c.profile_value)}</p>
                   </div>
                 ))}
               </div>

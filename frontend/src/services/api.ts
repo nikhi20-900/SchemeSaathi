@@ -16,6 +16,25 @@ import type {
 
 const API_BASE = '/api';
 let anonymousSessionPromise: Promise<void> | null = null;
+const sessionInvalidationListeners = new Set<() => void>();
+
+export function subscribeSessionInvalidation(listener: () => void) {
+  sessionInvalidationListeners.add(listener);
+  return () => { sessionInvalidationListeners.delete(listener); };
+}
+
+const SESSION_CHANGED = 'Your session changed. Review your details again before retrying.';
+
+function recoverAnonymousSession(previous: Promise<void>): Promise<void> {
+  if (anonymousSessionPromise === previous) {
+    anonymousSessionPromise = null;
+    // Clear in-memory citizen data as soon as an invalid session is observed.
+    const replacement = initializeAnonymousSession();
+    sessionInvalidationListeners.forEach(listener => listener());
+    return replacement;
+  }
+  return initializeAnonymousSession();
+}
 
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
@@ -27,7 +46,7 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
   return fallback;
 }
 
-async function initializeAnonymousSession(): Promise<void> {
+function initializeAnonymousSession(): Promise<void> {
   if (!anonymousSessionPromise) {
     anonymousSessionPromise = fetch(`${API_BASE}/auth/session`, {
       method: 'POST',
@@ -51,7 +70,9 @@ async function apiFetch<T>(
   options?: RequestInit,
   requiresSession = false,
 ): Promise<T> {
-  if (requiresSession) await initializeAnonymousSession();
+  const session = requiresSession ? initializeAnonymousSession() : null;
+  if (session) await session;
+  if (session && session !== anonymousSessionPromise) throw new Error(SESSION_CHANGED);
 
   const headers = new Headers(options?.headers);
   if (!headers.has('Content-Type')) {
@@ -70,21 +91,21 @@ async function apiFetch<T>(
     throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
   }
 
-  if (requiresSession && res.status === 401) {
-    anonymousSessionPromise = null;
-    await initializeAnonymousSession();
-    try {
-      res = await send();
-    } catch {
-      throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
-    }
+  if (session && res.status === 401) {
+    // A replacement session may belong to a new anonymous user. Require a
+    // deliberate retry, especially for citizen-data writes.
+    await recoverAnonymousSession(session);
+    throw new Error(SESSION_CHANGED);
   }
 
+  if (session && session !== anonymousSessionPromise) throw new Error(SESSION_CHANGED);
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, `Request failed (${res.status}). Please try again.`));
   }
 
-  return res.json();
+  const data = await res.json() as T;
+  if (session && session !== anonymousSessionPromise) throw new Error(SESSION_CHANGED);
+  return data;
 }
 
 // ─── Health ─────────────────────────────────────────────
@@ -175,7 +196,9 @@ export async function uploadDocument(
 ): Promise<DocumentUploadResult> {
   const formData = new FormData();
   formData.append('file', file);
-  await initializeAnonymousSession();
+  const session = initializeAnonymousSession();
+  await session;
+  if (session !== anonymousSessionPromise) throw new Error(SESSION_CHANGED);
   const send = (): Promise<{ status: number; body: any }> => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_BASE}/documents/upload`);
@@ -190,12 +213,12 @@ export async function uploadDocument(
     xhr.onload = () => resolve({ status: xhr.status, body: xhr.response });
     xhr.send(formData);
   });
-  let response = await send();
+  const response = await send();
   if (response.status === 401) {
-    anonymousSessionPromise = null;
-    await initializeAnonymousSession();
-    response = await send();
+    await recoverAnonymousSession(session);
+    throw new Error(SESSION_CHANGED);
   }
+  if (session !== anonymousSessionPromise) throw new Error(SESSION_CHANGED);
   if (response.status < 200 || response.status >= 300) {
     throw new Error(typeof response.body?.detail === 'string' ? response.body.detail : `Upload failed (${response.status}). Choose a document to try again.`);
   }

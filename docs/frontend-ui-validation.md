@@ -1,7 +1,8 @@
 # UI/UX acceptance and verification
 
 This work builds on the Phase 1 and guided profile changes already merged into
-main. It is restricted to the frontend issues assigned to the frontend owner.
+main. It is restricted to the assigned UI/UX issues, including the narrow
+assistant response-contract change required by #19.
 
 ## Scope
 - #18: four main navigation actions, visible focus, accessible loading and error
@@ -60,6 +61,31 @@ Local verification: TypeScript and Vite production build passed; 10 Chromium
 browser tests passed, and 1 full-browser-only zoom test was skipped in the local
 headless shell. The new CI matrix and actual zoom test are checked on the PR.
 
+## PR #34 review remediation
+
+- #21/#20: saved-profile revisions invalidate in-memory document reviews; late
+  responses cannot restore them. The displayed comparison identifies the saved
+  value at comparison time, not a guarantee of current profile status.
+- #18: one profile save at a time, with review/edit controls disabled during
+  the operation. If the citizen navigates elsewhere, completion updates the
+  saved profile and results in the background without stealing navigation/focus.
+- #19: additive `response_mode` and `response_language` fields distinguish
+  generated answers from retrieved template summaries. Requested language
+  remains in `language`; English source templates are labeled English, and
+  no-results templates use the supported requested locale. Generated text uses
+  the existing lightweight primary-script detector (URL text excluded); this
+  is not a translation guarantee. Older API responses without metadata are
+  visibly unconfirmed, not labeled generated. Sources remain available.
+- When an authenticated request receives a 401, clear in-memory profile,
+  eligibility, document and conversation state, and require a deliberate retry
+  rather than replaying profile saves or certificate uploads into a replacement
+  session. This is frontend hygiene, not a replacement for backend authorization
+  or cross-tab session-change detection. No stored documents are deleted.
+- New synthetic browser regressions cover stale reviews, late upload completion,
+  navigation/focus preservation, session expiry/rejected saves, and assistant
+  modes/language/citations. Backend tests stub provider responses and cover
+  missing key, failure, empty response, script detection and HTTP contract.
+
 ## Manual assistive-technology handoff
 
 The following must still be checked with a native screen reader (not available
@@ -74,7 +100,7 @@ announcement, and pass/fail for each row.
 | Profile | Each step heading and progress name/value can be found; required/error descriptions announce with the focused field; review comes before saving. |
 | Results | Completion count/filter changes are announced; matched, unmet and missing criteria are distinguishable using speech alone. |
 | Documents | Choose document name and file limits are clear; upload progress/completion and errors announce; demo expansion and return focus work. |
-| Assistant | Language options are distinguishable; question/retry controls stay reachable; response and available citations are announced; Hindi/Kannada response text carries the correct language attribute. |
+| Assistant | Language options are distinguishable; question/retry controls stay reachable; response and available citations are announced; Hindi/Kannada response text carries the reported language attribute; template or unknown-generation mode and mismatch notices are announced. |
 | Zoom and forced colors | At actual browser zoom, keyboard focus remains visible, no controls are lost and content reflows; active states are not conveyed only by color. |
 
 These test scripts and this handoff are evidence of accessibility engineering,
@@ -86,12 +112,17 @@ not a claim that every screen-reader/browser combination passes.
 - The API returns sample catalog rules and does not expose review/version
   provenance. Source records may be missing; the UI never invents them.
 - Assistant reply language is requested from the backend, not a full interface
-  translation. Language correctness depends on the provider. The current
-  API does not expose whether its own answer is provider-generated or a
-  server-side fallback.
+  translation. Generated-language detection is heuristic, and source excerpts
+  retain their original language. Older backend deployments may omit metadata;
+  the frontend labels those responses unconfirmed.
 - A native manual screen-reader review remains necessary for spoken
   announcements and real assistive-technology interoperability. Automated
   browser/axe results do not establish WCAG certification. The issue remains
   open while this gate is pending.
 - Browser tests mock the current contracts; live OCR and provider integration
   need separate backend acceptance checks.
+
+Out-of-band cookie changes in another tab are not detectable until a protected
+request observes an invalid session; document comparisons remain labeled as
+comparison-time snapshots. Native screen-reader validation was not possible in
+this executor (no native assistive-technology interface or listening access).

@@ -144,6 +144,9 @@ export interface AssistantResponse {
   query: string;
   language: AssistantLanguage;
   response: string;
+  /** Optional for older deployments; absence must not be treated as generated. */
+  response_mode?: 'generated' | 'retrieved_fallback';
+  response_language?: AssistantLanguage;
   sources: SourceCitation[];
   disclaimer: string;
 }

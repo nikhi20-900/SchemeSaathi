@@ -20,7 +20,12 @@ interface Message extends ConversationTurn {
   sources?: EvidenceSource[];
   disclaimer?: string;
   fallback?: boolean;
+  responseMode?: 'generated' | 'retrieved_fallback' | 'unknown';
+  requestedLanguage?: AssistantLanguage;
+  disclaimerLanguage?: AssistantLanguage;
 }
+
+const LANGUAGE_NAMES: Record<AssistantLanguage, string> = { en: "English", hi: "Hindi", kn: "Kannada" };
 
 const SAMPLE_QUESTIONS = [
   'What documents are needed for scholarships?',
@@ -78,7 +83,12 @@ export default function Assistant({ onNavigate }: Props) {
           id: nextId.current++,
           role: 'assistant',
           content: data.response,
-          language: data.language,
+          responseMode: data.response_mode === 'generated' || data.response_mode === 'retrieved_fallback'
+            ? data.response_mode : 'unknown',
+          language: data.response_language && Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, data.response_language)
+            ? data.response_language : undefined,
+          requestedLanguage: options.language,
+          disclaimerLanguage: data.language,
           sources: (data.sources || []).map((source) => ({
             title: source.source_title || source.scheme_name,
             url: source.source_url,
@@ -191,12 +201,28 @@ export default function Assistant({ onNavigate }: Props) {
                 ? 'You'
                 : message.fallback
                   ? 'Demo example — not a live answer'
-                  : 'Assistant'}
+                  : message.responseMode === 'retrieved_fallback'
+                    ? 'Retrieved source summary — AI unavailable'
+                    : message.responseMode === 'generated' ? 'Assistant' : 'Answer — generation mode unconfirmed'}
             </h2>
+            {message.responseMode === 'retrieved_fallback' && (
+              <p className="text-sm text-amber-900 mb-2">This is a template summary of retrieved information, not a generated AI answer.</p>
+            )}
+            {message.requestedLanguage && message.language && message.requestedLanguage !== message.language && (
+              <p className="text-sm text-amber-900 mb-2">
+                Requested {LANGUAGE_NAMES[message.requestedLanguage]}; answer {message.responseMode === 'generated' ? 'appears to be' : 'is'} in {LANGUAGE_NAMES[message.language]}.
+              </p>
+            )}
+            {message.responseMode === 'unknown' && (
+              <p className="text-sm text-amber-900 mb-2">The server did not identify how this answer was produced. Confirm its information with the scheme authority.</p>
+            )}
+            {message.role === 'assistant' && !message.language && (
+              <p className="text-sm text-slate-700 mb-2">Answer language could not be confirmed.</p>
+            )}
             <p lang={message.language} className="whitespace-pre-wrap">
               {message.content}
             </p>
-            {message.disclaimer && <p className="mt-3 text-sm text-slate-700">{message.disclaimer}</p>}
+            {message.disclaimer && <p lang={message.disclaimerLanguage} className="mt-3 text-sm text-slate-700">{message.disclaimer}</p>}
             {message.role === 'assistant' &&
               !message.fallback &&
               (message.sources?.length ? (

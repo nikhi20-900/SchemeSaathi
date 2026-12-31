@@ -10,7 +10,7 @@ import Assistant from './pages/Assistant';
 import Documents from './pages/Documents';
 import Results, { type ResultsFilter } from './pages/Results';
 import Evidence from './pages/Evidence';
-import { checkEligibility, fetchProfile, saveProfile } from './services/api';
+import { checkEligibility, fetchProfile, saveProfile, subscribeSessionInvalidation } from './services/api';
 import type { PageId, UserProfile, SchemeEligibilityResult } from './types';
 
 type Location = { page: PageId; schemeId?: string };
@@ -32,6 +32,10 @@ export const App: React.FC = () => {
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState(false);
   const [profileAttempt, setProfileAttempt] = useState(0);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [documentRevision, setDocumentRevision] = useState(0);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const [sessionNotice, setSessionNotice] = useState(false);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [evaluated, setEvaluated] = useState(false);
   const [evaluationError, setEvaluationError] = useState<string | null>(null);
@@ -40,21 +44,42 @@ export const App: React.FC = () => {
   const mainRef = useRef<HTMLElement>(null);
   const previousLocation = useRef(location);
   const evaluationSequence = useRef(0);
+  const navigationSequence = useRef(0);
+  const profileSavePending = useRef(false);
+  const sessionSequence = useRef(0);
   const activeTab = location.page;
+
+  useEffect(() => subscribeSessionInvalidation(() => {
+    ++sessionSequence.current;
+    ++evaluationSequence.current;
+    setSessionRevision(n => n + 1);
+    setDocumentRevision(n => n + 1);
+    setSessionNotice(true);
+    setUserProfile({});
+    setEvaluated(false);
+    setEvaluationResults([]);
+    setEvaluationError(null);
+    setIsEvaluating(false);
+    setFilter('ALL');
+    // Require an explicit reload/review rather than a retry loop if cookies are blocked.
+    setProfileLoading(false);
+    setProfileError(true);
+  }), []);
 
   useEffect(() => {
     let active = true;
+    const session = sessionSequence.current;
     setProfileLoading(true);
     setProfileError(false);
     fetchProfile()
       .then((profile) => {
-        if (active) setUserProfile(profile);
+        if (active && session === sessionSequence.current) setUserProfile(profile);
       })
       .catch(() => {
-        if (active) setProfileError(true);
+        if (active && session === sessionSequence.current) setProfileError(true);
       })
       .finally(() => {
-        if (active) setProfileLoading(false);
+        if (active && session === sessionSequence.current) setProfileLoading(false);
       });
     return () => {
       active = false;
@@ -93,19 +118,35 @@ export const App: React.FC = () => {
 
   const navigate = (page: PageId, data?: string) => {
     if (page === location.page && data === location.schemeId) return;
+    ++navigationSequence.current;
     setBackStack((stack) => [...stack, location]);
     setLocation({ page, schemeId: data });
   };
   const goBack = () => {
+    ++navigationSequence.current;
     setLocation(backStack[backStack.length - 1] ?? { page: 'schemes' });
     setBackStack((stack) => stack.slice(0, -1));
   };
   const handleUseProfile = async (draft: UserProfile) => {
-    const saved = await saveProfile(draft);
-    setUserProfile(saved);
-    setFilter('ALL');
-    navigate('results');
-    await runEvaluation(saved);
+    if (profileSavePending.current) throw new Error('A profile save is already in progress.');
+    profileSavePending.current = true;
+    setProfileSaving(true);
+    const navigation = navigationSequence.current;
+    const session = sessionSequence.current;
+    try {
+      const saved = await saveProfile(draft);
+      if (session !== sessionSequence.current) return;
+      setUserProfile(saved);
+      // Do not render a comparison against details that have since been saved.
+      setDocumentRevision(n => n + 1);
+      setFilter('ALL');
+      if (navigation === navigationSequence.current) navigate('results');
+      // Results can finish in the background without stealing navigation/focus.
+      void runEvaluation(saved);
+    } finally {
+      profileSavePending.current = false;
+      setProfileSaving(false);
+    }
   };
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -122,6 +163,7 @@ export const App: React.FC = () => {
       <Navbar
         activeTab={activeTab}
         onSelectTab={(page) => {
+          ++navigationSequence.current;
           setBackStack([]);
           setLocation({ page });
         }}
@@ -137,6 +179,14 @@ export const App: React.FC = () => {
         aria-label={PAGE_TITLES[activeTab]}
         className="flex-1 max-w-6xl w-full min-w-0 mx-auto py-4"
       >
+        <div role="status" aria-atomic="true">
+          {sessionNotice && (
+            <p className="mx-4 my-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+              Your session changed. Previous in-memory results and document reviews have been cleared.
+              Review your saved details before checking again.
+            </p>
+          )}
+        </div>
         {backStack.length > 0 && !['scheme-details', 'evidence'].includes(activeTab) && (
           <div className="px-4 sm:px-6">
             <button className="btn-secondary" onClick={goBack}>
@@ -154,7 +204,7 @@ export const App: React.FC = () => {
               onRetry={() => setProfileAttempt((n) => n + 1)}
             />
           ) : (
-            <Profile profile={userProfile} onUseDetails={handleUseProfile} />
+            <Profile profile={userProfile} saving={profileSaving} onUseDetails={handleUseProfile} />
           ))}
         {(hasVisitedSchemes || activeTab === 'schemes') && (
           <div hidden={activeTab !== 'schemes'}>
@@ -170,10 +220,10 @@ export const App: React.FC = () => {
           />
         )}
         <div hidden={activeTab !== 'assistant'}>
-          <Assistant onNavigate={navigate} userProfile={userProfile} />
+          <Assistant key={sessionRevision} onNavigate={navigate} userProfile={userProfile} />
         </div>
         <div hidden={activeTab !== 'documents'}>
-          <Documents />
+          <Documents revision={documentRevision} profileSaving={profileSaving} />
         </div>
         <div hidden={activeTab !== 'results'}>
           <Results

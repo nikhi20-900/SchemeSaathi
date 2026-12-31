@@ -3,7 +3,7 @@ Pydantic Schemas for AI Assistant & RAG Subsystem.
 Owned by: Member 1 & Member 4
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -41,8 +41,12 @@ class SourceCitation(BaseModel):
 class AssistantQueryResponse(BaseModel):
     """AI Assistant grounded query response with verified citations."""
     query: str
-    language: str
+    language: str = Field(description="Requested supported response language")
     response: str
+    response_mode: Literal["generated", "retrieved_fallback"]
+    response_language: Literal["en", "hi", "kn"] = Field(
+        description="Template language or detected primary script of generated text"
+    )
     sources: List[SourceCitation] = []
     matched_schemes_count: int = 0
     disclaimer: str

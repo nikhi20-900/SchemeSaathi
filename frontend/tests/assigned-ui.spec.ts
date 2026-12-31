@@ -180,7 +180,9 @@ test('assistant language, filters, history, multiple citations, fallback and ret
     await route.fulfill({
       json: {
         language: request.language,
-        response: 'उत्तर: ಯೋಜನೆಯ ಮಾಹಿತಿ',
+        response_language: request.language,
+        response_mode: 'generated',
+        response: 'योजना की जानकारी',
         disclaimer: 'Confirm with authority.',
         sources: [
           {
@@ -276,6 +278,8 @@ test('missing source URL stays unlinked and a failed upload is recoverable', asy
     route.fulfill({
       json: {
         language: 'en',
+        response_language: 'en',
+        response_mode: 'generated',
         response: 'No citation link',
         disclaimer: 'Confirm requirements.',
         sources: [
@@ -365,7 +369,7 @@ test('keyboard skip link, profile review, and document disclosure focus', async 
   await tabTo(page, page.getByRole('button', { name: 'Check possible matches' }));
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Your possible matches' })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('1 result shown');
+  await expect(page.getByRole('status').filter({ hasText: '1 result shown' })).toBeAttached();
 
   await nav(page, 'Documents');
   const demo = page.getByRole('button', { name: /Karnataka Domicile Certificate/ });
@@ -405,7 +409,7 @@ test('reflow of populated matches and long Hindi/Kannada assistant replies at na
         ? 'योजना की पात्रता और आवश्यक दस्तावेज़ों की जानकारी '.repeat(12)
         : 'ಯೋಜನೆಯ ಅರ್ಹತೆ ಮತ್ತು ಅಗತ್ಯ ದಾಖಲೆಗಳ ಮಾಹಿತಿ '.repeat(12);
     return route.fulfill({
-      json: { language, response: content, sources: [], disclaimer: 'Confirm with authority.' },
+      json: { language, response_language: language, response_mode: 'generated', response: content, sources: [], disclaimer: 'Confirm with authority.' },
     });
   });
   await nav(page, 'Ask');
@@ -413,7 +417,7 @@ test('reflow of populated matches and long Hindi/Kannada assistant replies at na
     await page.getByLabel('Answer language').selectOption(language);
     await page.getByLabel('Your question').fill('Please explain eligibility and documents');
     await page.getByRole('button', { name: 'Send question' }).click();
-    const response = page.locator(`[role=log] p[lang="${language}"]`);
+    const response = page.locator(`[role=log] p[lang="${language}"].whitespace-pre-wrap`);
     await expect(response).toBeVisible();
     expect((await response.textContent())!.length).toBeGreaterThan(200);
     await assertReflow();
@@ -520,4 +524,206 @@ test('Chromium browser zoom to 200% and 400% keeps core navigation and controls 
     await context.close();
     await rm(temp, { recursive: true, force: true });
   }
+});
+
+async function reviewProfile(page: Page, income?: string) {
+  await nav(page, 'My details');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  if (income !== undefined) await page.locator('#profile-income').fill(income);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+}
+
+const incomeReview = {
+  document_id: 'synthetic-1', filename: 'synthetic.pdf', document_type: 'Income certificate',
+  verification_status: 'VERIFIED', extracted_data: { annual_income: 100000 },
+  profile_comparison: [{ field_name: 'annual_income', extracted_value: 100000, profile_value: 100000, match: true, status: 'MATCH' }],
+  summary: 'Extracted document fields match the citizen profile.',
+};
+const syntheticFile = { name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-test') };
+
+test('saving changed profile invalidates older document reviews and keeps new comparisons usable', async ({ page }) => {
+  await mockApi(page);
+  let uploads = 0;
+  await page.route('**/api/documents/upload', route => {
+    uploads++;
+    return route.fulfill({ json: uploads === 1 ? incomeReview : {
+      ...incomeReview, verification_status: 'MISMATCH',
+      profile_comparison: [{ ...incomeReview.profile_comparison[0], profile_value: 200000, match: false, status: 'MISMATCH' }],
+      summary: 'Difference found in annual income.',
+    } });
+  });
+  await nav(page, 'Documents');
+  await page.locator('input[type=file]').setInputFiles(syntheticFile);
+  await expect(page.getByText('Profile fields match', { exact: true })).toBeVisible();
+  await reviewProfile(page, '200000');
+  await page.getByRole('button', { name: 'Check possible matches' }).click();
+  await expect(page.getByRole('heading', { name: 'Your possible matches' })).toBeVisible();
+  await nav(page, 'Documents');
+  await expect(page.getByText('Profile fields match', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Earlier document reviews were cleared/)).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles(syntheticFile);
+  await expect(page.getByText('Profile at comparison: 200000')).toBeVisible();
+  await expect(page.getByText('Difference found', { exact: true })).toBeVisible();
+});
+
+test('late upload cannot restore a comparison invalidated by a profile save', async ({ page }) => {
+  await mockApi(page);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let count = 0;
+  await page.route('**/api/documents/upload', async route => {
+    count++;
+    if (count === 1) { await gate; return route.fulfill({ json: incomeReview }); }
+    return route.fulfill({ json: { ...incomeReview, verification_status: 'NEEDS_REVIEW', profile_comparison: [], summary: 'New review' } });
+  });
+  await nav(page, 'Documents');
+  const request = page.waitForRequest(r => r.url().endsWith('/api/documents/upload'));
+  await page.locator('input[type=file]').setInputFiles(syntheticFile);
+  await request;
+  await reviewProfile(page, '200000');
+  await page.getByRole('button', { name: 'Check possible matches' }).click();
+  await expect(page.getByRole('heading', { name: 'Your possible matches' })).toBeVisible();
+  await nav(page, 'Documents');
+  await page.locator('input[type=file]').setInputFiles(syntheticFile);
+  await expect(page.getByText('New review')).toBeVisible();
+  const oldResponse = page.waitForResponse(r => r.url().endsWith('/api/documents/upload'));
+  release();
+  await (await oldResponse).finished();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page.getByText('New review')).toBeVisible();
+  await expect(page.getByText('Profile fields match', { exact: true })).toHaveCount(0);
+});
+
+test('delayed save cannot hijack later navigation or permit overlapping edits and submissions', async ({ page }) => {
+  await mockApi(page);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let saves = 0;
+  await page.route('**/api/profile', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { age: 17 } });
+    saves++;
+    await gate;
+    return route.fulfill({ json: { annual_income: 200000 } });
+  });
+  await reviewProfile(page, '200000');
+  const request = page.waitForRequest(r => r.url().endsWith('/api/profile') && r.method() === 'POST');
+  await page.getByRole('button', { name: 'Check possible matches' }).click();
+  await request;
+  await expect(page.getByRole('button', { name: 'Edit income' })).toBeDisabled();
+  await nav(page, 'Documents');
+  await nav(page, 'My details');
+  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+  await nav(page, 'Documents');
+  const choose = page.getByRole('button', { name: 'Choose document' });
+  await expect(choose).toHaveAttribute('aria-disabled', 'true');
+  await choose.focus();
+  const evaluated = page.waitForResponse(r => r.url().endsWith('/api/eligibility/check'));
+  release();
+  await evaluated;
+  await expect(page.getByRole('heading', { name: 'Your documents' })).toBeVisible();
+  await expect(choose).toHaveAttribute('aria-disabled', 'false');
+  await expect(choose).toBeFocused();
+  expect(saves).toBe(1);
+});
+
+test('session expiry clears reviews, results and conversation and does not replay citizen uploads', async ({ page }) => {
+  await mockApi(page);
+  let expired = false;
+  let authCalls = 0;
+  let uploads = 0;
+  await page.route('**/api/auth/session', route => {
+    authCalls++;
+    return route.fulfill({ json: { status: 'created' } });
+  });
+  // The initial session may have started before this route was installed.
+  await page.route('**/api/profile', route => route.fulfill({ json: expired ? {} : { age: 17 } }));
+  await page.route('**/api/documents/upload', route => {
+    uploads++;
+    if (expired) return route.fulfill({ status: 401, json: { detail: 'Session expired' } });
+    return route.fulfill({ json: incomeReview });
+  });
+  await reviewProfile(page);
+  await page.getByRole('button', { name: 'Check possible matches' }).click();
+  await expect(page.getByRole('heading', { name: 'Your possible matches' })).toBeVisible();
+  await page.route('**/api/assistant/query', route => route.fulfill({ json: {
+    language: 'en', response_mode: 'generated', response_language: 'en',
+    response: 'Synthetic old answer', sources: [], disclaimer: 'Confirm requirements.',
+  } }));
+  await nav(page, 'Ask');
+  await page.getByLabel('Your question').fill('Synthetic old question');
+  await page.getByRole('button', { name: 'Send question' }).click();
+  await expect(page.getByText('Synthetic old answer')).toBeVisible();
+  await nav(page, 'Documents');
+  await page.locator('input[type=file]').setInputFiles(syntheticFile);
+  await expect(page.getByText('Profile fields match', { exact: true })).toBeVisible();
+  const before = authCalls;
+  expired = true;
+  await page.locator('input[type=file]').setInputFiles(syntheticFile);
+  await expect(page.getByText(/Your session changed. Previous in-memory results/)).toBeVisible();
+  await expect.poll(() => authCalls).toBeGreaterThan(before);
+  await expect(page.getByText('Profile fields match', { exact: true })).toHaveCount(0);
+  await nav(page, 'Ask');
+  await expect(page.getByText('Synthetic old answer')).toHaveCount(0);
+  await nav(page, 'My details');
+  await expect(page.getByText('Your session profile could not be loaded.')).toBeVisible();
+  await page.getByRole('button', { name: 'Try Again' }).click();
+  await expect(page.getByLabel('State or union territory')).toBeVisible();
+  expect(uploads).toBe(2);
+});
+
+test('server template fallback and legacy unknown mode retain citations and never claim requested language', async ({ page }) => {
+  await mockApi(page);
+  let mode: 'retrieved_fallback' | 'generated' | undefined = 'retrieved_fallback';
+  await page.route('**/api/assistant/query', route => route.fulfill({ json: {
+    language: 'hi', response_mode: mode, response_language: mode ? 'en' : undefined,
+    response: mode === 'retrieved_fallback' ? 'Retrieved template in English' : mode === 'generated' ? 'Generated English response' : 'Legacy answer',
+    sources: [{ scheme_id: scheme.id, scheme_name: scheme.name, source_title: 'Retained source', source_url: 'https://example.org/reference' }],
+    disclaimer: 'पात्रता की पुष्टि करें।',
+  } }));
+  await nav(page, 'Ask');
+  await page.getByLabel('Answer language').selectOption('hi');
+  async function ask() {
+    await page.getByLabel('Your question').fill('Explain the scheme');
+    await page.getByRole('button', { name: 'Send question' }).click();
+  }
+  await ask();
+  await expect(page.getByRole('heading', { name: 'Retrieved source summary — AI unavailable' })).toBeVisible();
+  await expect(page.getByText('Requested Hindi; answer is in English.')).toBeVisible();
+  await expect(page.getByText('Retrieved template in English')).toHaveAttribute('lang', 'en');
+  await expect(page.getByText('पात्रता की पुष्टि करें।')).toHaveAttribute('lang', 'hi');
+  await expect(page.getByRole('link', { name: /Retained source/ })).toBeVisible();
+  mode = 'generated';
+  await ask();
+  await expect(page.getByText('Requested Hindi; answer appears to be in English.')).toBeVisible();
+  await expect(page.getByText('Generated English response')).toHaveAttribute('lang', 'en');
+  mode = undefined;
+  await ask();
+  await expect(page.getByRole('heading', { name: 'Answer — generation mode unconfirmed' })).toBeVisible();
+  await expect(page.getByText('Legacy answer')).not.toHaveAttribute('lang', /.+/);
+});
+
+test('a rejected profile save requires deliberate reload and cannot replay into a new session', async ({ page }) => {
+  await mockApi(page);
+  await nav(page, 'My details');
+  await expect(page.getByLabel('State or union territory')).toBeVisible();
+  let saves = 0;
+  let reads = 0;
+  await page.route('**/api/profile', route => {
+    if (route.request().method() === 'POST') {
+      saves++;
+      return route.fulfill({ status: 401, json: { detail: 'Session expired' } });
+    }
+    reads++;
+    return route.fulfill({ status: 401, json: { detail: 'Cookie unavailable' } });
+  });
+  await reviewProfile(page, '200000');
+  await page.getByRole('button', { name: 'Check possible matches' }).click();
+  await expect(page.getByText(/Your session changed. Previous in-memory results/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+  expect(saves).toBe(1);
+  await page.getByRole('button', { name: 'Try Again' }).click();
+  await expect.poll(() => reads).toBe(1);
+  await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+  expect(saves).toBe(1);
+  expect(reads).toBe(1);
 });

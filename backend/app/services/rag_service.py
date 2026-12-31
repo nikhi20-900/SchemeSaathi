@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from app.database.connection import SessionLocal
-from app.rag.language import get_disclaimer
+from app.rag.language import get_disclaimer, is_language_supported
 from app.rag.retrieval import retrieve_relevant_chunks, retrieve_relevant_schemes
 from app.services.llm_service import LLMService
 
@@ -45,6 +45,9 @@ class RAGService:
         3. Pass grounded context to Gemini LLMService (with optional conversation history).
         4. Return synthesized explanation with sources and official disclaimers.
         """
+        language = language.lower().strip() if language else "en"
+        if not is_language_supported(language):
+            language = "en"
         should_close_db = False
         if db is None:
             db = SessionLocal()
@@ -101,7 +104,9 @@ class RAGService:
             return {
                 "query": query,
                 "language": language,
-                "response": explanation,
+                "response": explanation.text,
+                "response_mode": explanation.mode,
+                "response_language": explanation.language,
                 "sources": sources,
                 "matched_schemes_count": len(seen_schemes),
                 "disclaimer": disclaimer,

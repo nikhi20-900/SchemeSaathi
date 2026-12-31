@@ -13,6 +13,7 @@ import type { UserProfileDraft } from '../types';
 
 interface ProfileProps {
   profile: UserProfileDraft;
+  saving: boolean;
   onUseDetails: (profile: UserProfileDraft) => Promise<void> | void;
 }
 
@@ -73,7 +74,7 @@ const displayAnswer = (value: unknown) => {
   return String(value);
 };
 
-export default function Profile({ profile, onUseDetails }: ProfileProps) {
+export default function Profile({ profile, saving, onUseDetails }: ProfileProps) {
   const [form, setForm] = useState<UserProfileDraft>({ ...profile });
   const [step, setStep] = useState(0);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -131,6 +132,7 @@ export default function Profile({ profile, onUseDetails }: ProfileProps) {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving || submitting) return;
     if (step < STEPS.length) {
       continueFlow();
       return;
@@ -148,7 +150,8 @@ export default function Profile({ profile, onUseDetails }: ProfileProps) {
     try {
       await onUseDetails(answers);
     } catch {
-      setSubmitError('Could not check these details. Please try again.');
+      setSubmitError('Could not save these details. Please try again.');
+    } finally {
       setSubmitting(false);
     }
   };
@@ -227,6 +230,8 @@ export default function Profile({ profile, onUseDetails }: ProfileProps) {
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="civic-card rounded-2xl p-5 sm:p-6">
+          <p role="status" className="text-sm">{saving || submitting ? 'Saving your reviewed details…' : ''}</p>
+          <fieldset disabled={saving || submitting} aria-label="Profile answers" className="min-w-0">
           {step < STEPS.length ? (
             <>
               <h2 ref={headingRef} tabIndex={-1} className="text-lg font-bold text-charcoal-900">
@@ -563,6 +568,7 @@ export default function Profile({ profile, onUseDetails }: ProfileProps) {
               </button>
             )}
           </div>
+          </fieldset>
         </form>
       </div>
     </div>
