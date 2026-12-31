@@ -498,7 +498,8 @@ test('Chromium browser zoom to 200% and 400% keeps core navigation and controls 
         },
         { factor, url: page.url() },
       );
-      expect(zoom).toBe(factor);
+      // Chrome reports zoom as a floating-point value (400% can be 3.9999999999999996).
+      expect(zoom).toBeCloseTo(factor, 6);
       await expect
         .poll(async () => await page.evaluate(() => window.innerWidth))
         .toBeLessThanOrEqual(Math.ceil(originalWidth / factor) + 2);
