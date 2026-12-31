@@ -1,4 +1,7 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, chromium, type Page } from '@playwright/test';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 const scheme = {
   id: 'TEST-1',
@@ -325,4 +328,195 @@ test('missing source URL stays unlinked and a failed upload is recoverable', asy
   await expect(page.getByText('Profile fields match', { exact: true })).toBeVisible();
   await expect(page.getByText('document number', { exact: true })).toBeVisible();
   await expect(page.getByText('state · Matches profile', { exact: true })).toBeVisible();
+});
+
+// Tab through actual document order rather than setting focus on each target.
+async function tabTo(page: Page, locator: import('@playwright/test').Locator) {
+  for (let i = 0; i < 50; i++) {
+    if (await locator.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error('Control was not reachable using Tab: ' + locator);
+}
+
+test('keyboard skip link, profile review, and document disclosure focus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await mockApi(page);
+  await expect(page).toHaveTitle('Home | SchemeSaathi');
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to main content' });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  const start = page.getByRole('button', { name: 'Check possible eligibility' });
+  await tabTo(page, start);
+  expect(await start.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveTitle('My details | SchemeSaathi');
+  await expect(page.getByLabel('State or union territory')).toBeVisible();
+
+  for (let i = 0; i < 4; i++) {
+    const next = page.getByRole('button', { name: 'Continue', exact: true });
+    await tabTo(page, next);
+    await page.keyboard.press('Enter');
+  }
+  await expect(page.getByRole('heading', { name: 'Review before checking matches' })).toBeFocused();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Review your answers');
+  await tabTo(page, page.getByRole('button', { name: 'Check possible matches' }));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Your possible matches' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('1 result shown');
+
+  await nav(page, 'Documents');
+  const demo = page.getByRole('button', { name: /Karnataka Domicile Certificate/ });
+  await tabTo(page, demo);
+  await page.keyboard.press('Enter');
+  const heading = page.getByRole('heading', { name: /Demo example: Karnataka/ });
+  await expect(heading).toBeFocused();
+  await expect(demo).toHaveAttribute('aria-expanded', 'true');
+  const close = page.getByRole('button', { name: 'Close example' });
+  await tabTo(page, close);
+  await page.keyboard.press('Enter');
+  await expect(demo).toBeFocused();
+  await expect(demo).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('reflow of populated matches and long Hindi/Kannada assistant replies at narrow width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await mockApi(page);
+  const assertReflow = async () => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    expect(await page.locator('header').evaluate((el) => getComputedStyle(el).position)).not.toBe('sticky');
+  };
+  await nav(page, 'My details');
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Check possible matches' }).click();
+  await expect(page.getByRole('heading', { name: 'Missing information (1)' })).toBeVisible();
+  await assertReflow();
+  await page.getByText('Review comparison details').click();
+  await assertReflow();
+
+  await page.route('**/api/assistant/query', (route) => {
+    const { language } = route.request().postDataJSON();
+    const content =
+      language === 'hi'
+        ? 'योजना की पात्रता और आवश्यक दस्तावेज़ों की जानकारी '.repeat(12)
+        : 'ಯೋಜನೆಯ ಅರ್ಹತೆ ಮತ್ತು ಅಗತ್ಯ ದಾಖಲೆಗಳ ಮಾಹಿತಿ '.repeat(12);
+    return route.fulfill({
+      json: { language, response: content, sources: [], disclaimer: 'Confirm with authority.' },
+    });
+  });
+  await nav(page, 'Ask');
+  for (const language of ['hi', 'kn']) {
+    await page.getByLabel('Answer language').selectOption(language);
+    await page.getByLabel('Your question').fill('Please explain eligibility and documents');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    const response = page.locator(`[role=log] p[lang="${language}"]`);
+    await expect(response).toBeVisible();
+    expect((await response.textContent())!.length).toBeGreaterThan(200);
+    await assertReflow();
+  }
+  // Text-only enlargement is separate from a narrow viewport: test that
+  // controls and content remain reachable at twice the base text size.
+  await page.setViewportSize({ width: 640, height: 760 });
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
+  await expect(page.getByLabel('Your question')).toBeVisible();
+});
+
+test('keyboard focus has a visible high-contrast outline when forced colors are supported', async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await mockApi(page);
+  test.skip(
+    !(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)),
+    'Browser does not emulate forced colors',
+  );
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+  const style = await page.getByRole('link', { name: 'Skip to main content' }).evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+  });
+  expect(style.style).not.toBe('none');
+  expect(style.width).toBeGreaterThanOrEqual(2);
+});
+
+// Chrome's tabs.setZoom changes the actual per-tab browser zoom, unlike CSS
+// zoom, device scale factor, pinch zoom, or just resizing a viewport.
+test('Chromium browser zoom to 200% and 400% keeps core navigation and controls reachable', async ({
+  browserName,
+}) => {
+  test.skip(
+    browserName !== 'chromium' || !!process.env.CHROMIUM_PATH,
+    'Requires full bundled Chromium with extension support',
+  );
+  test.setTimeout(60_000);
+  const temp = await mkdtemp(join(tmpdir(), 'scheme-zoom-'));
+  const extension = join(temp, 'extension');
+  await mkdir(extension);
+  await writeFile(
+    join(extension, 'manifest.json'),
+    JSON.stringify({
+      manifest_version: 3,
+      name: 'SchemeSaathi test zoom',
+      version: '1.0.0',
+      permissions: ['tabs'],
+      background: { service_worker: 'worker.js' },
+    }),
+  );
+  await writeFile(join(extension, 'worker.js'), 'chrome.runtime.onInstalled.addListener(() => {});');
+  const context = await chromium.launchPersistentContext(join(temp, 'profile'), {
+    channel: 'chromium',
+    headless: true,
+    viewport: null,
+    baseURL: 'http://127.0.0.1:4173',
+    args: [
+      `--disable-extensions-except=${extension}`,
+      `--load-extension=${extension}`,
+      '--window-size=1280,900',
+    ],
+  });
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    await mockApi(page);
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const originalWidth = await page.evaluate(() => window.innerWidth);
+    expect(originalWidth).toBeGreaterThanOrEqual(1200);
+    for (const factor of [2, 4]) {
+      const zoom = await worker.evaluate(
+        async ({ factor, url }) => {
+          const api = (globalThis as any).chrome.tabs;
+          const tabs = await api.query({});
+          const tab = tabs.find((candidate: any) => candidate.url === url);
+          if (!tab) throw new Error('Could not find SchemeSaathi test tab');
+          await api.setZoom(tab.id, factor);
+          return await api.getZoom(tab.id);
+        },
+        { factor, url: page.url() },
+      );
+      expect(zoom).toBe(factor);
+      await expect
+        .poll(async () => await page.evaluate(() => window.innerWidth))
+        .toBeLessThanOrEqual(Math.ceil(originalWidth / factor) + 2);
+      for (const name of ['Find schemes', 'My details', 'Documents', 'Ask']) {
+        await nav(page, name);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const widths = await page.evaluate(() => ({
+          scroll: document.documentElement.scrollWidth,
+          viewport: document.documentElement.clientWidth,
+        }));
+        expect(widths.scroll, `${name} at ${factor * 100}% browser zoom`).toBeLessThanOrEqual(
+          widths.viewport + 1,
+        );
+      }
+      await expect(page.getByLabel('Your question')).toBeVisible();
+    }
+  } finally {
+    await context.close();
+    await rm(temp, { recursive: true, force: true });
+  }
 });

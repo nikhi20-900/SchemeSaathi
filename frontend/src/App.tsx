@@ -14,6 +14,16 @@ import { checkEligibility, fetchProfile, saveProfile } from './services/api';
 import type { PageId, UserProfile, SchemeEligibilityResult } from './types';
 
 type Location = { page: PageId; schemeId?: string };
+const PAGE_TITLES: Record<string, string> = {
+  home: 'Home',
+  schemes: 'Find schemes',
+  profile: 'My details',
+  documents: 'Your documents',
+  assistant: 'Ask about schemes',
+  results: 'Your possible matches',
+  'scheme-details': 'Scheme details',
+  evidence: 'Scheme sources',
+};
 export const App: React.FC = () => {
   const [location, setLocation] = useState<Location>({ page: 'home' });
   const [hasVisitedSchemes, setHasVisitedSchemes] = useState(false);
@@ -28,6 +38,7 @@ export const App: React.FC = () => {
   const [evaluationResults, setEvaluationResults] = useState<SchemeEligibilityResult[]>([]);
   const [filter, setFilter] = useState<ResultsFilter>('ALL');
   const mainRef = useRef<HTMLElement>(null);
+  const previousLocation = useRef(location);
   const evaluationSequence = useRef(0);
   const activeTab = location.page;
 
@@ -52,8 +63,13 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (location.page === 'schemes') setHasVisitedSchemes(true);
-    mainRef.current?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    document.title = `${PAGE_TITLES[location.page] ?? 'Scheme guide'} | SchemeSaathi`;
+    // Keep the first Tab on the skip link; move focus only after navigation.
+    if (previousLocation.current !== location) {
+      mainRef.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    previousLocation.current = location;
   }, [location]);
 
   const runEvaluation = async (profile: UserProfile = userProfile) => {
@@ -95,6 +111,10 @@ export const App: React.FC = () => {
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       <a
         href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          mainRef.current?.focus();
+        }}
         className="sr-only focus:not-sr-only focus:absolute focus:z-[60] focus:bg-white focus:p-3"
       >
         Skip to main content
@@ -110,7 +130,13 @@ export const App: React.FC = () => {
         <strong>Demo build.</strong> Catalog rules and examples are not verified current requirements. Confirm
         details with the scheme authority.
       </p>
-      <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 max-w-6xl w-full min-w-0 mx-auto py-4">
+      <main
+        id="main"
+        ref={mainRef}
+        tabIndex={-1}
+        aria-label={PAGE_TITLES[activeTab]}
+        className="flex-1 max-w-6xl w-full min-w-0 mx-auto py-4"
+      >
         {backStack.length > 0 && !['scheme-details', 'evidence'].includes(activeTab) && (
           <div className="px-4 sm:px-6">
             <button className="btn-secondary" onClick={goBack}>

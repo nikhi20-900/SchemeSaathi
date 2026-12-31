@@ -38,6 +38,11 @@ export default function Results({
         These prototype comparisons use the details you entered. They are not official eligibility decisions
         or guarantees of benefits.
       </p>
+      <p className="sr-only" role="status" aria-atomic="true">
+        {evaluated && !isLoading && !error
+          ? `${filtered.length} result${filtered.length === 1 ? '' : 's'} shown`
+          : ''}
+      </p>
       {isLoading ? (
         <LoadingState message="Comparing your details with scheme requirements…" />
       ) : error ? (
@@ -115,7 +120,7 @@ export default function Results({
                   </button>
                 ))}
               </div>
-              <p role="status" className="text-sm text-slate-600 mb-3">
+              <p className="text-sm text-slate-600 mb-3" aria-hidden="true">
                 {filtered.length} result{filtered.length === 1 ? '' : 's'} shown
               </p>
               {!filtered.length ? (

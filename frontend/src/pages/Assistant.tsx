@@ -43,6 +43,7 @@ export default function Assistant({ onNavigate }: Props) {
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<{ query: string; options: AssistantOptions } | null>(null);
   const busy = useRef(false);
+  const questionRef = useRef<HTMLInputElement>(null);
   const nextId = useRef(1);
 
   const send = async (query: string, previous?: { query: string; options: AssistantOptions }) => {
@@ -58,6 +59,8 @@ export default function Assistant({ onNavigate }: Props) {
         .slice(-12)
         .map(({ role, content }) => ({ role, content })),
     };
+    // A retry button is removed during the request; move focus to a stable control.
+    if (previous) questionRef.current?.focus();
     setError('');
     setRetry(null);
     setLoading(true);
@@ -113,8 +116,8 @@ export default function Assistant({ onNavigate }: Props) {
         Ask about requirements or documents. Confirm answers with the scheme authority. Do not include
         identification numbers or private document contents in your questions.
       </p>
-      <div className="civic-card rounded-xl p-4 mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <label className="text-sm font-semibold">
+      <div className="civic-card rounded-xl p-4 mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+        <label className="text-sm font-semibold min-w-0 break-words">
           Answer language
           <select
             className="select-field mt-1"
@@ -123,11 +126,15 @@ export default function Assistant({ onNavigate }: Props) {
             onChange={(e) => setLanguage(e.target.value as AssistantLanguage)}
           >
             <option value="en">English</option>
-            <option value="hi">हिन्दी (Hindi)</option>
-            <option value="kn">ಕನ್ನಡ (Kannada)</option>
+            <option value="hi" lang="hi">
+              हिन्दी (Hindi)
+            </option>
+            <option value="kn" lang="kn">
+              ಕನ್ನಡ (Kannada)
+            </option>
           </select>
         </label>
-        <label className="text-sm font-semibold">
+        <label className="text-sm font-semibold min-w-0 break-words">
           State filter
           <select
             className="select-field mt-1"
@@ -140,7 +147,7 @@ export default function Assistant({ onNavigate }: Props) {
             <option>All India</option>
           </select>
         </label>
-        <label className="text-sm font-semibold">
+        <label className="text-sm font-semibold min-w-0 break-words">
           Category preference
           <select
             className="select-field mt-1"
@@ -157,7 +164,7 @@ export default function Assistant({ onNavigate }: Props) {
       </div>
       <div className="flex flex-wrap gap-2 my-4">
         {SAMPLE_QUESTIONS.map((q) => (
-          <button key={q} className="btn-secondary text-left" disabled={loading} onClick={() => send(q)}>
+          <button key={q} className="btn-secondary text-left" aria-disabled={loading} onClick={() => send(q)}>
             {q}
           </button>
         ))}
@@ -166,6 +173,7 @@ export default function Assistant({ onNavigate }: Props) {
         role="log"
         aria-label="Conversation"
         aria-live="polite"
+        aria-relevant="additions text"
         className="civic-card rounded-xl p-4 space-y-4 min-h-32"
       >
         {messages.length === 0 && (
@@ -220,12 +228,10 @@ export default function Assistant({ onNavigate }: Props) {
             )}
           </article>
         ))}
-        {loading && (
-          <p role="status" className="text-sm">
-            Waiting for the assistant and available sources…
-          </p>
-        )}
       </section>
+      <p role="status" className="text-sm mt-2">
+        {loading ? 'Waiting for the assistant and available sources…' : ''}
+      </p>
       {error && (
         <div role="alert" className="my-3 text-red-800 text-sm">
           {error}{' '}
@@ -253,17 +259,18 @@ export default function Assistant({ onNavigate }: Props) {
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             id="question"
+            ref={questionRef}
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask a question…"
             className="input-field min-w-0"
-            disabled={loading}
+            readOnly={loading}
           />
           <button
             className="btn-primary shrink-0"
             type="submit"
-            disabled={loading || input.trim().length < 2}
+            aria-disabled={loading || input.trim().length < 2}
           >
             Send question
           </button>

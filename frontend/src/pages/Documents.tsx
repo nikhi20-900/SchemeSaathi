@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { uploadDocument, type DocumentUploadResult } from '../services/api';
 import { ErrorState } from '../components/LoadingState';
@@ -89,11 +89,22 @@ const SAMPLE_DOCUMENTS: DemoSampleDoc[] = [
 
 export default function Documents() {
   const input = useRef<HTMLInputElement>(null);
+  const demoTrigger = useRef<HTMLButtonElement | null>(null);
+  const demoHeading = useRef<HTMLHeadingElement>(null);
   const [selectedDoc, setSelectedDoc] = useState<DemoSampleDoc | null>(null);
   const [result, setResult] = useState<DocumentUploadResult | null>(null);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState<string | null>(null);
   const [filename, setFilename] = useState('');
+
+  useEffect(() => {
+    if (selectedDoc) demoHeading.current?.focus();
+  }, [selectedDoc]);
+
+  const closeExample = () => {
+    setSelectedDoc(null);
+    demoTrigger.current?.focus();
+  };
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -148,8 +159,10 @@ export default function Documents() {
         <button
           className="btn-primary"
           type="button"
-          disabled={!!progress}
-          onClick={() => input.current?.click()}
+          aria-disabled={!!progress}
+          onClick={() => {
+            if (!progress) input.current?.click();
+          }}
           aria-describedby="file-requirements"
         >
           <Upload aria-hidden="true" size={16} /> Choose document
@@ -220,10 +233,14 @@ export default function Documents() {
             <button
               type="button"
               key={doc.id}
-              aria-pressed={selectedDoc?.id === doc.id}
+              aria-expanded={selectedDoc?.id === doc.id}
+              aria-controls="demo-document-detail"
               disabled={!!progress}
               className={`rounded-lg border p-3 text-left min-h-11 ${selectedDoc?.id === doc.id ? 'border-blue-800 bg-blue-50' : 'border-slate-300'}`}
-              onClick={() => setSelectedDoc(doc)}
+              onClick={(event) => {
+                demoTrigger.current = event.currentTarget;
+                setSelectedDoc(doc);
+              }}
             >
               <strong className="block text-sm">{doc.name}</strong>
               <span className="text-xs text-slate-600">
@@ -232,26 +249,30 @@ export default function Documents() {
             </button>
           ))}
         </div>
-        {selectedDoc && (
-          <section className="border-t mt-5 pt-4">
-            <h3 className="font-bold">Demo example: {selectedDoc.name}</h3>
-            <p className="text-sm mt-2">{selectedDoc.summary}</p>
-            <div className="space-y-2 mt-4">
-              {selectedDoc.fields.map((field) => (
-                <div className="border rounded-lg p-3 text-sm break-words" key={field.label}>
-                  <p className="font-semibold">
-                    {field.label} · {field.match ? 'Example match' : 'Example difference'}
-                  </p>
-                  <p>Sample document: {field.extracted}</p>
-                  <p>Sample comparison value: {field.profileValue}</p>
-                </div>
-              ))}
-            </div>
-            <button className="btn-secondary mt-4" onClick={() => setSelectedDoc(null)}>
-              Close example
-            </button>
-          </section>
-        )}
+        <section id="demo-document-detail" hidden={!selectedDoc} className="border-t mt-5 pt-4">
+          {selectedDoc && (
+            <>
+              <h3 ref={demoHeading} tabIndex={-1} className="font-bold">
+                Demo example: {selectedDoc.name}
+              </h3>
+              <p className="text-sm mt-2">{selectedDoc.summary}</p>
+              <div className="space-y-2 mt-4">
+                {selectedDoc.fields.map((field) => (
+                  <div className="border rounded-lg p-3 text-sm break-words" key={field.label}>
+                    <p className="font-semibold">
+                      {field.label} · {field.match ? 'Example match' : 'Example difference'}
+                    </p>
+                    <p>Sample document: {field.extracted}</p>
+                    <p>Sample comparison value: {field.profileValue}</p>
+                  </div>
+                ))}
+              </div>
+              <button className="btn-secondary mt-4" onClick={closeExample}>
+                Close example
+              </button>
+            </>
+          )}
+        </section>
       </section>
     </div>
   );

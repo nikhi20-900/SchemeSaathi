@@ -23,6 +23,10 @@ main. It is restricted to the frontend issues assigned to the frontend owner.
   link, page focus, labelled controls, status announcements, narrower layouts,
   text wrapping, and non-color status labels. Browser regressions exercise
   representative routes, and axe checks WCAG A/AA rules on the catalog, profile, documents, assistant and populated results.
+  The follow-up makes the skip link first in the keyboard order, updates page
+  titles and landmark names, removes sticky navigation on narrow/short
+  viewports, restores focus after closing document examples, preserves stable
+  focus during assistant/document requests, and announces completed result counts.
 
 ## Run checks
 
@@ -31,15 +35,50 @@ From `frontend`:
 ```sh
 npm ci
 npm run build
-npx playwright install --with-deps chromium
+npx playwright install --with-deps chromium firefox webkit
 npm run test:e2e
 ```
 
 Tests use a built frontend and intercepted synthetic API responses; no actual
 certificate, personal profile, provider calls or production data are used.
-Set `CHROMIUM_PATH` to an existing Chromium executable if needed.
+Use `CHROMIUM_PATH=/path/to/chromium npm run test:e2e -- --project=chromium`
+for the local Chromium subset. In that mode, the actual browser zoom test is
+skipped because it requires the bundled, extension-capable Chromium.
 
-Local verification: TypeScript and Vite production build passed; all seven Chromium browser tests passed, including the 320px layout and automated WCAG scans. The browser tests run in frontend CI.
+## Phase 6 verification record
+
+| Core journey / acceptance | Test and result |
+| --- | --- |
+| Navigation and keyboard order | First Tab reaches skip link; Enter focuses main; mobile Escape returns to toggle. Passed locally. |
+| Profile, results and document examples | Tab/Enter complete the profile and reach results; review heading and result live status exposed; closing a demo restores its triggering control. Passed locally. |
+| Accessible names, validation, contrast | Existing role/label, validation, retry, status and axe WCAG A/AA assertions on representative pages. Forced-colors outline checked when supported. Passed locally. |
+| Responsive layout | Populated/expanded results and long Hindi/Kannada assistant responses fit a 320 CSS px viewport; enlarged root text at 640 CSS px fits; content remains reachable. Passed locally. |
+| Browser zoom | Chromium-only test uses an isolated temporary test extension with `chrome.tabs.setZoom` at 200% and 400%; checks that the actual layout viewport shrinks, and visits the four primary pages. CI runs the test with the full bundled Chromium. |
+| Cross-engine behavior | The same general regressions run in Chromium, Firefox and WebKit in CI. These are browser engines, not certification of Safari, every Firefox/Chrome release, or assistive technologies. |
+
+Local verification: TypeScript and Vite production build passed; 10 Chromium
+browser tests passed, and 1 full-browser-only zoom test was skipped in the local
+headless shell. The new CI matrix and actual zoom test are checked on the PR.
+
+## Manual assistive-technology handoff
+
+The following must still be checked with a native screen reader (not available
+in the development executor). Use synthetic examples only; do not upload
+personal documents. For example, use VoiceOver with Safari or NVDA with
+Firefox/Chrome. Record the OS, browser and screen-reader version, observed
+announcement, and pass/fail for each row.
+
+| Journey | Expected spoken/focus behavior |
+| --- | --- |
+| Home and navigation | The skip link is first; page title/main landmark identifies the destination; current navigation control is announced. |
+| Profile | Each step heading and progress name/value can be found; required/error descriptions announce with the focused field; review comes before saving. |
+| Results | Completion count/filter changes are announced; matched, unmet and missing criteria are distinguishable using speech alone. |
+| Documents | Choose document name and file limits are clear; upload progress/completion and errors announce; demo expansion and return focus work. |
+| Assistant | Language options are distinguishable; question/retry controls stay reachable; response and available citations are announced; Hindi/Kannada response text carries the correct language attribute. |
+| Zoom and forced colors | At actual browser zoom, keyboard focus remains visible, no controls are lost and content reflows; active states are not conveyed only by color. |
+
+These test scripts and this handoff are evidence of accessibility engineering,
+not a claim that every screen-reader/browser combination passes.
 
 ## Remaining limitations
 - No authorized deletion or retention endpoint is available in the current
@@ -50,8 +89,9 @@ Local verification: TypeScript and Vite production build passed; all seven Chrom
   translation. Language correctness depends on the provider. The current
   API does not expose whether its own answer is provider-generated or a
   server-side fallback.
-- Automated Chromium tests are not a full accessibility certification. A manual
-  screen-reader review, real browser zoom testing, and cross-browser/assistive
-  technology checks remain necessary before closing #16 or production rollout.
+- A native manual screen-reader review remains necessary for spoken
+  announcements and real assistive-technology interoperability. Automated
+  browser/axe results do not establish WCAG certification. The issue remains
+  open while this gate is pending.
 - Browser tests mock the current contracts; live OCR and provider integration
   need separate backend acceptance checks.

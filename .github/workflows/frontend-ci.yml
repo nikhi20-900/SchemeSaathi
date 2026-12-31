@@ -36,8 +36,8 @@ jobs:
       - name: Typecheck and build
         run: npm run build
 
-      - name: Install Chromium for browser tests
-        run: npx playwright install --with-deps chromium
+      - name: Install Chromium, Firefox and WebKit for browser tests
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Run frontend browser regressions
         run: npm run test:e2e
