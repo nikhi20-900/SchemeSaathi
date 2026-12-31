@@ -1,135 +1,329 @@
-import React from 'react';
-import { Menu, X } from 'lucide-react';
-import type { PageId } from '../types';
-
-interface NavbarProps {
-  activeTab: PageId;
-  onSelectTab: (tab: PageId) => void;
-}
-
-const NAV_ITEMS: { id: PageId; label: string }[] = [
-  { id: 'schemes', label: 'Find schemes' },
-  { id: 'profile', label: 'My details' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'assistant', label: 'Ask' },
+import { useEffect, useState, useRef } from 'react';
+import {
+  BookOpen,
+  Compass,
+  UserRound,
+  Files,
+  MessagesSquare,
+  LayoutDashboard,
+  ListChecks,
+  Settings,
+  CircleHelp,
+  Menu,
+  X,
+  Search,
+  PanelLeft,
+  ArrowUpRight,
+  ArrowRight,
+  Languages,
+  ChevronDown,
+  LucideIcon,
+} from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { Command } from 'cmdk';
+import { fetchSchemes } from '../services/api';
+import type { PageId, Scheme, AssistantLanguage } from '../types';
+export type Go = (p: PageId, id?: string) => void;
+const links: [PageId, string, LucideIcon][] = [
+  ['overview', 'Overview', LayoutDashboard],
+  ['schemes', 'Find schemes', Compass],
+  ['profile', 'My details', UserRound],
+  ['results', 'Results', ListChecks],
+  ['documents', 'Documents', Files],
+  ['assistant', 'Ask', MessagesSquare],
+  ['settings', 'Settings', Settings],
+  ['help', 'Help', CircleHelp],
 ];
-
-export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
-  const [mobileOpen, setMobileOpen] = React.useState(false);
-  const menuButton = React.useRef<HTMLButtonElement>(null);
-
-  React.useEffect(() => {
-    setMobileOpen(false);
+export function Brand({ go }: { go: Go }) {
+  return (
+    <button className="brand" aria-label="SchemeSaathi home" onClick={() => go('home')}>
+      <BookOpen size={31} strokeWidth={2.2} />
+      <span>SchemeSaathi</span>
+    </button>
+  );
+}
+export function Language({
+  language,
+  change,
+}: {
+  language: AssistantLanguage;
+  change: (l: AssistantLanguage) => void;
+}) {
+  return (
+    <label className="language" title="Assistant answer language">
+      <Languages size={18} />
+      <select
+        aria-label="Preferred assistant language"
+        value={language}
+        onChange={(e) => change(e.target.value as AssistantLanguage)}
+      >
+        <option value="en">English</option>
+        <option value="hi" lang="hi">
+          हिन्दी
+        </option>
+        <option value="kn" lang="kn">
+          ಕನ್ನಡ
+        </option>
+      </select>
+      <ChevronDown size={14} />
+    </label>
+  );
+}
+export function Navbar({
+  activeTab,
+  onSelectTab: go,
+  language,
+  change,
+  collapsed,
+  toggle,
+  title,
+}: {
+  activeTab: PageId;
+  onSelectTab: Go;
+  language: AssistantLanguage;
+  change: (l: AssistantLanguage) => void;
+  collapsed: boolean;
+  toggle: () => void;
+  title: string;
+}) {
+  const [drawer, setDrawer] = useState(false),
+    [search, setSearch] = useState(false);
+  const [items, setItems] = useState<Scheme[]>([]),
+    [phase, setPhase] = useState(''),
+    [retry, setRetry] = useState(0);
+  const returnTo = useRef<HTMLElement | null>(null);
+  const focusMain = useRef(false);
+  const home = activeTab === 'home';
+  const choose: Go = (page, id) => {
+    focusMain.current = (drawer || search) && (page !== activeTab || !!id);
+    setDrawer(false);
+    setSearch(false);
+    go(page, id);
+  };
+  useEffect(() => {
+    setDrawer(false);
+    setSearch(false);
   }, [activeTab]);
-
-  React.useEffect(() => {
-    if (!mobileOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileOpen(false);
-        menuButton.current?.focus();
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (!search && document.activeElement instanceof HTMLElement) {
+          returnTo.current = drawer ? document.querySelector('.menu-trigger') : document.activeElement;
+        }
+        setDrawer(false);
+        setSearch(!search);
       }
     };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [mobileOpen]);
-
-  const isActive = (tab: PageId) =>
-    activeTab === tab ||
-    (tab === 'schemes' && ['scheme-details', 'evidence'].includes(activeTab)) ||
-    (tab === 'profile' && activeTab === 'results');
-  const selectTab = (tab: PageId) => {
-    onSelectTab(tab);
-    setMobileOpen(false);
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [drawer, search]);
+  useEffect(() => {
+    if (!search) return;
+    let active = true;
+    setPhase('Loading schemes…');
+    fetchSchemes()
+      .then((r) => {
+        if (active) {
+          setItems(r.schemes);
+          setPhase('');
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setItems([]);
+          setPhase('Catalog unavailable');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [search, retry]);
+  const closeFocus = (event: Event) => {
+    if (focusMain.current) {
+      event.preventDefault();
+      document.getElementById('main')?.focus({ preventScroll: true });
+      focusMain.current = false;
+    }
   };
-
-  return (
-    <header className="site-header z-50 border-b border-slate-200 bg-white">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex min-h-[4.5rem] items-center justify-between gap-2 sm:gap-4">
+  const nav = (publicNav = false) => (
+    <nav aria-label="Main navigation">
+      {links
+        .filter(([p]) => !publicNav || ['schemes', 'profile', 'documents', 'assistant'].includes(p))
+        .map(([p, name, Icon]) => (
           <button
-            type="button"
-            onClick={() => selectTab('home')}
-            aria-label="SchemeSaathi home"
-            className="flex min-h-11 min-w-0 items-center gap-2 sm:gap-3 rounded-sm focus-visible:outline"
+            key={p}
+            aria-label={name}
+            title={name}
+            aria-current={
+              p === activeTab || (p === 'schemes' && ['scheme-details', 'evidence'].includes(activeTab))
+                ? 'page'
+                : undefined
+            }
+            onClick={() => choose(p)}
           >
-            <span
-              aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-900 text-sm font-bold text-white"
-            >
-              SS
-            </span>
-            <span className="text-left">
-              <span className="block break-words text-lg font-bold leading-tight tracking-tight text-slate-900">
-                Scheme<span className="text-blue-800">Saathi</span>
-              </span>
-              <span className="hidden text-xs leading-tight text-slate-600 sm:block">
-                Government scheme guide
-              </span>
-            </span>
+            <Icon size={19} />
+            <span>{name}</span>
           </button>
-
-          <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
-            {NAV_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => selectTab(item.id)}
-                aria-current={isActive(item.id) ? 'page' : undefined}
-                className={`min-h-11 rounded-md px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 focus-visible:outline-offset-2 ${
-                  isActive(item.id)
-                    ? 'bg-blue-50 text-blue-900'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
-
-          <button
-            type="button"
-            ref={menuButton}
-            onClick={() => setMobileOpen((open) => !open)}
-            aria-expanded={mobileOpen}
-            aria-controls="mobile-navigation"
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-800 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 focus-visible:outline-offset-2 lg:hidden"
-          >
-            {mobileOpen ? (
-              <X aria-hidden="true" className="h-5 w-5" />
-            ) : (
-              <Menu aria-hidden="true" className="h-5 w-5" />
-            )}
-          </button>
-        </div>
-      </div>
-
-      <nav
-        hidden={!mobileOpen}
-        id="mobile-navigation"
-        aria-label="Main navigation"
-        className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden"
-      >
-        <ul className="mx-auto max-w-7xl space-y-1">
-          {NAV_ITEMS.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => selectTab(item.id)}
-                aria-current={isActive(item.id) ? 'page' : undefined}
-                className={`min-h-11 w-full rounded-md px-3 py-2 text-left text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 focus-visible:outline-offset-2 ${
-                  isActive(item.id)
-                    ? 'bg-blue-50 text-blue-900'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
-                }`}
-              >
-                {item.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </header>
+        ))}
+    </nav>
   );
-};
+  return (
+    <>
+      {!home && (
+        <aside className="rail">
+          <Brand go={choose} />
+          {nav()}
+          <button
+            className="guest"
+            title="Guest session settings"
+            aria-label="Guest session settings"
+            onClick={() => choose('settings')}
+          >
+            <UserRound size={20} />
+            <span>Guest session</span>
+          </button>
+        </aside>
+      )}
+      <header className={home ? 'public-head' : 'app-head'}>
+        <div className="head-inner">
+          {home ? (
+            <>
+              <Brand go={choose} />
+              {nav(true)}
+            </>
+          ) : (
+            <>
+              <button
+                className="icon rail-switch"
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!collapsed}
+                onClick={toggle}
+              >
+                <PanelLeft size={19} />
+              </button>
+              <div className="crumb">
+                <button onClick={() => choose('overview')}>Workspace</button> / <strong>{title}</strong>
+              </div>
+              <div className="mobile-brand">
+                <Brand go={choose} />
+              </div>
+            </>
+          )}
+          <div className="head-actions">
+            {!home && (
+              <button
+                aria-label="Search pages and schemes"
+                className="shortcut"
+                onClick={(e) => {
+                  returnTo.current = e.currentTarget;
+                  setSearch(true);
+                }}
+              >
+                <Search size={17} />
+                <span>Search</span>
+                <kbd>⌘ K</kbd>
+              </button>
+            )}
+            <Language language={language} change={change} />
+            {home && (
+              <>
+                <button className="sign-link" onClick={() => choose('signin')}>
+                  Sign in
+                </button>
+                <button className="btn-primary get-started" onClick={() => choose('welcome')}>
+                  Get started <ArrowUpRight size={16} />
+                </button>
+              </>
+            )}
+            <Dialog.Root open={drawer} onOpenChange={setDrawer}>
+              <Dialog.Trigger className="icon menu-trigger" aria-label="Open navigation menu">
+                <Menu />
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="veil" />
+                <Dialog.Content className="drawer" aria-describedby={undefined} onCloseAutoFocus={closeFocus}>
+                  <div className="pair">
+                    <Dialog.Title>Menu</Dialog.Title>
+                    <Dialog.Close className="icon" aria-label="Close navigation menu">
+                      <X />
+                    </Dialog.Close>
+                  </div>
+                  {nav()}
+                  <Language language={language} change={change} />
+                  <button className="btn-secondary" onClick={() => choose('signin')}>
+                    Sign in
+                  </button>
+                  <button className="btn-primary" onClick={() => choose('welcome')}>
+                    Get started <ArrowRight size={16} />
+                  </button>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          </div>
+        </div>
+      </header>
+      <Dialog.Root open={search} onOpenChange={setSearch}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="veil" />
+          <Dialog.Content
+            className="palette"
+            aria-describedby={undefined}
+            onCloseAutoFocus={(event) => {
+              if (focusMain.current) closeFocus(event);
+              else if (returnTo.current?.isConnected) {
+                event.preventDefault();
+                returnTo.current.focus();
+              }
+              returnTo.current = null;
+            }}
+          >
+            <Dialog.Title className="sr-only">Search pages and schemes</Dialog.Title>
+            <Command label="Page or scheme">
+              <div className="pair">
+                <Search size={19} />
+                <Command.Input
+                  placeholder="Search pages and schemes…"
+                  aria-label="Search pages and schemes"
+                />
+                <Dialog.Close aria-label="Close search" className="icon">
+                  <X size={18} />
+                </Dialog.Close>
+              </div>
+              <Command.List>
+                <Command.Empty>No matches found.</Command.Empty>
+                <Command.Group heading="Pages">
+                  {links.map(([p, name, Icon]) => (
+                    <Command.Item key={p} value={name} onSelect={() => choose(p)}>
+                      <Icon size={17} />
+                      {name}
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+                <Command.Group heading="Schemes">
+                  {items.map((s) => (
+                    <Command.Item
+                      key={s.id}
+                      value={s.name + ' ' + s.id}
+                      onSelect={() => choose('scheme-details', s.id)}
+                    >
+                      {s.name}
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              </Command.List>
+              {phase && (
+                <p role="status">
+                  {phase}{' '}
+                  {phase === 'Catalog unavailable' && (
+                    <button onClick={() => setRetry((x) => x + 1)}>Retry</button>
+                  )}
+                </p>
+              )}
+            </Command>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  );
+}
