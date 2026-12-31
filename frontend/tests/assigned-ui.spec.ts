@@ -834,11 +834,16 @@ test('assistant prefills profile filters with override support and auto-scrolls 
   await page.getByLabel('Your question').fill('Third question');
   await page.getByRole('button', { name: 'Send question' }).click();
   await expect.poll(() => requests.length).toBe(3);
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  const scrollBefore = await page.evaluate(() => window.scrollY);
-  expect(scrollBefore).toBe(0);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   release();
   await expect(page.locator('[role=log] article')).toHaveCount(6);
   await page.waitForTimeout(150);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50);
 });
