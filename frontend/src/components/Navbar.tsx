@@ -16,6 +16,7 @@ const NAV_ITEMS: { id: PageId; label: string }[] = [
 
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const menuButton = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
     setMobileOpen(false);
@@ -24,7 +25,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
   React.useEffect(() => {
     if (!mobileOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileOpen(false);
+      if (event.key === 'Escape') { setMobileOpen(false); menuButton.current?.focus(); }
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
@@ -32,7 +33,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
 
   const isActive = (tab: PageId) =>
     activeTab === tab ||
-    (tab === 'schemes' && activeTab === 'scheme-details') ||
+    (tab === 'schemes' && ['scheme-details', 'evidence'].includes(activeTab)) ||
     (tab === 'profile' && activeTab === 'results');
   const selectTab = (tab: PageId) => {
     onSelectTab(tab);
@@ -77,6 +78,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
 
           <button
             type="button"
+            ref={menuButton}
             onClick={() => setMobileOpen((open) => !open)}
             aria-expanded={mobileOpen}
             aria-controls="mobile-navigation"
@@ -88,8 +90,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
         </div>
       </div>
 
-      {mobileOpen && (
-        <nav id="mobile-navigation" aria-label="Main navigation" className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
+      <nav hidden={!mobileOpen} id="mobile-navigation" aria-label="Main navigation" className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
           <ul className="mx-auto max-w-7xl space-y-1">
             {NAV_ITEMS.map((item) => (
               <li key={item.id}>
@@ -108,7 +109,6 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
             ))}
           </ul>
         </nav>
-      )}
     </header>
   );
 };

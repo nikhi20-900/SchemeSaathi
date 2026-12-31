@@ -15,7 +15,7 @@ const VERDICT_CONFIG: Record<CriterionVerdict, { icon: React.ReactNode; classes:
   },
   NEEDS_VERIFICATION: {
     icon: <AlertTriangle className="w-3.5 h-3.5" />,
-    classes: 'bg-saffron-50 text-saffron-600 border-saffron-100',
+    classes: 'bg-saffron-50 text-amber-900 border-saffron-100',
     label: 'Check needed',
   },
 };
@@ -23,22 +23,22 @@ const VERDICT_CONFIG: Record<CriterionVerdict, { icon: React.ReactNode; classes:
 const STATUS_CONFIG: Record<OverallStatus | 'ERROR', { classes: string; label: string; dot: string }> = {
   ELIGIBLE: {
     classes: 'bg-sage-50 text-sage-700 border-sage-200',
-    label: 'Likely eligible',
+    label: 'Possible match',
     dot: 'bg-sage-500',
   },
   INELIGIBLE: {
     classes: 'bg-red-50 text-red-700 border-red-200',
-    label: 'May not qualify',
+    label: 'Does not match',
     dot: 'bg-red-500',
   },
   PARTIALLY_ELIGIBLE: {
-    classes: 'bg-saffron-50 text-saffron-600 border-saffron-100',
+    classes: 'bg-saffron-50 text-amber-900 border-saffron-100',
     label: 'More information needed',
     dot: 'bg-saffron-500',
   },
   ERROR: {
     classes: 'bg-gray-100 text-gray-600 border-gray-200',
-    label: 'Error',
+    label: 'Could not evaluate',
     dot: 'bg-gray-400',
   },
 };

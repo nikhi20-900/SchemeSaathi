@@ -35,3 +35,9 @@ jobs:
 
       - name: Typecheck and build
         run: npm run build
+
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Run frontend browser regressions
+        run: npm run test:e2e

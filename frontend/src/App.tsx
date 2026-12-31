@@ -1,239 +1,175 @@
-import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { Navbar } from './components/Navbar';
+import { LoadingState, ErrorState } from './components/LoadingState';
 import Home from './pages/Home';
 import Profile from './pages/Profile';
 import Schemes from './pages/Schemes';
 import SchemeDetails from './pages/SchemeDetails';
 import Assistant from './pages/Assistant';
 import Documents from './pages/Documents';
-import Results from './pages/Results';
+import Results, { type ResultsFilter } from './pages/Results';
 import Evidence from './pages/Evidence';
 import { checkEligibility, fetchProfile, saveProfile } from './services/api';
 import type { PageId, UserProfile, SchemeEligibilityResult } from './types';
 
+type Location = { page: PageId; schemeId?: string };
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<PageId>('home');
-  const [selectedSchemeId, setSelectedSchemeId] = useState<string>('KA-SCHOLARSHIP-001');
+  const [location, setLocation] = useState<Location>({ page: 'home' });
+  const [hasVisitedSchemes, setHasVisitedSchemes] = useState(false);
+  const [backStack, setBackStack] = useState<Location[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile>({});
-  const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState(false);
+  const [profileAttempt, setProfileAttempt] = useState(0);
+  const [isEvaluating, setIsEvaluating] = useState(false);
+  const [evaluated, setEvaluated] = useState(false);
   const [evaluationError, setEvaluationError] = useState<string | null>(null);
-  const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [evaluationResults, setEvaluationResults] = useState<SchemeEligibilityResult[]>([]);
+  const [filter, setFilter] = useState<ResultsFilter>('ALL');
+  const mainRef = useRef<HTMLElement>(null);
+  const evaluationSequence = useRef(0);
+  const activeTab = location.page;
 
   useEffect(() => {
     let active = true;
+    setProfileLoading(true);
+    setProfileError(false);
     fetchProfile()
-      .then(profile => {
+      .then((profile) => {
         if (active) setUserProfile(profile);
       })
-      .catch(error => {
-        console.error('Could not load the current session profile:', error);
-        if (active) setBackendUnavailable(true);
+      .catch(() => {
+        if (active) setProfileError(true);
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
       });
-
     return () => {
       active = false;
     };
-  }, []);
+  }, [profileAttempt]);
 
-  // Re-run evaluation whenever userProfile changes
-  const runEvaluation = async (profileToEvaluate: UserProfile = userProfile) => {
+  useEffect(() => {
+    if (location.page === 'schemes') setHasVisitedSchemes(true);
+    mainRef.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [location]);
+
+  const runEvaluation = async (profile: UserProfile = userProfile) => {
+    const sequence = ++evaluationSequence.current;
     setIsEvaluating(true);
     setEvaluationError(null);
+    setEvaluationResults([]);
     try {
-      const response = await checkEligibility(profileToEvaluate);
-      setEvaluationResults(response.results || []);
-      setBackendUnavailable(false);
-    } catch (error) {
-      console.error('Eligibility check failed:', error);
-      setEvaluationResults([]);
-      setEvaluationError('Eligibility results could not be loaded. Check your connection and try again.');
-      setBackendUnavailable(true);
-    } finally {
-      setIsEvaluating(false);
-    }
-  };
-
-  const handleNavigate = (page: PageId, data?: any) => {
-    if (page === 'scheme-details') {
-      const schemeId = typeof data === 'string' ? data : data?.schemeId;
-      if (typeof schemeId === 'string') {
-        setSelectedSchemeId(schemeId);
+      const response = await checkEligibility(profile);
+      if (sequence === evaluationSequence.current) {
+        setEvaluationResults(response.results || []);
+        setEvaluated(true);
       }
+    } catch {
+      if (sequence === evaluationSequence.current)
+        setEvaluationError('Eligibility results could not be loaded. Check your connection and try again.');
+    } finally {
+      if (sequence === evaluationSequence.current) setIsEvaluating(false);
     }
-    setActiveTab(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const navigate = (page: PageId, data?: string) => {
+    if (page === location.page && data === location.schemeId) return;
+    setBackStack((stack) => [...stack, location]);
+    setLocation({ page, schemeId: data });
+  };
+  const goBack = () => {
+    setLocation(backStack[backStack.length - 1] ?? { page: 'schemes' });
+    setBackStack((stack) => stack.slice(0, -1));
+  };
   const handleUseProfile = async (draft: UserProfile) => {
-    const savedProfile = await saveProfile(draft);
-    setUserProfile(savedProfile);
-    await runEvaluation(savedProfile);
-    setActiveTab('results');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const saved = await saveProfile(draft);
+    setUserProfile(saved);
+    setFilter('ALL');
+    navigate('results');
+    await runEvaluation(saved);
   };
-
-  const handleUpdateProfile = async (updatedFields: Partial<UserProfile>) => {
-    const savedProfile = await saveProfile({ ...userProfile, ...updatedFields });
-    const updatedProfile = { ...savedProfile, ...updatedFields };
-    setUserProfile(updatedProfile);
-    await runEvaluation(updatedProfile);
-  };
-
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col selection:bg-blue-100 selection:text-blue-950">
-      <Navbar activeTab={activeTab} onSelectTab={handleNavigate} />
-      <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-950">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p role={backendUnavailable ? 'alert' : 'note'}>
-            <span className="font-semibold">{backendUnavailable ? 'Backend unavailable.' : 'Demo build.'}</span>{' '}
-            {backendUnavailable
-              ? 'Some pages may show example data or may not load.'
-              : 'Some profile, scheme, and source content is example data. Confirm current requirements with the official authority.'}
-          </p>
-          {backendUnavailable && (
-            <button type="button" onClick={() => window.location.reload()} className="min-h-10 self-start rounded-md border border-amber-800 px-3 font-semibold hover:bg-amber-100 sm:self-auto">
-              Retry connection
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-[60] focus:bg-white focus:p-3"
+      >
+        Skip to main content
+      </a>
+      <Navbar
+        activeTab={activeTab}
+        onSelectTab={(page) => {
+          setBackStack([]);
+          setLocation({ page });
+        }}
+      />
+      <p className="bg-amber-50 border-b border-amber-200 p-3 text-sm text-amber-950" role="note">
+        <strong>Demo build.</strong> Catalog rules and examples are not verified current requirements. Confirm
+        details with the scheme authority.
+      </p>
+      <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 max-w-6xl w-full min-w-0 mx-auto py-4">
+        {backStack.length > 0 && !['scheme-details', 'evidence'].includes(activeTab) && (
+          <div className="px-4 sm:px-6">
+            <button className="btn-secondary" onClick={goBack}>
+              <ArrowLeft aria-hidden="true" size={16} /> Back
             </button>
-          )}
+          </div>
+        )}
+        {activeTab === 'home' && <Home onNavigate={navigate} />}
+        {activeTab === 'profile' &&
+          (profileLoading ? (
+            <LoadingState message="Loading your session details…" />
+          ) : profileError ? (
+            <ErrorState
+              message="Your session profile could not be loaded."
+              onRetry={() => setProfileAttempt((n) => n + 1)}
+            />
+          ) : (
+            <Profile profile={userProfile} onUseDetails={handleUseProfile} />
+          ))}
+        {(hasVisitedSchemes || activeTab === 'schemes') && (
+          <div hidden={activeTab !== 'schemes'}>
+            <Schemes onNavigate={navigate} />
+          </div>
+        )}
+        {activeTab === 'scheme-details' && (
+          <SchemeDetails
+            key={location.schemeId}
+            schemeId={location.schemeId || ''}
+            onNavigate={navigate}
+            onBack={goBack}
+          />
+        )}
+        <div hidden={activeTab !== 'assistant'}>
+          <Assistant onNavigate={navigate} userProfile={userProfile} />
         </div>
-      </div>
-
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-6xl w-full mx-auto py-4 sm:py-6">
-        <AnimatePresence mode="wait">
-          {activeTab === 'home' && (
-            <motion.div
-              key="home"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Home onNavigate={handleNavigate} />
-            </motion.div>
-          )}
-
-          {activeTab === 'profile' && (
-            <motion.div
-              key="profile"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Profile
-                profile={userProfile}
-                onUseDetails={handleUseProfile}
-              />
-            </motion.div>
-          )}
-
-          {activeTab === 'schemes' && (
-            <motion.div
-              key="schemes"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Schemes onNavigate={handleNavigate} />
-            </motion.div>
-          )}
-
-          {activeTab === 'scheme-details' && (
-            <motion.div
-              key="scheme-details"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <SchemeDetails
-                schemeId={selectedSchemeId}
-                onNavigate={handleNavigate}
-              />
-            </motion.div>
-          )}
-
-          {activeTab === 'assistant' && (
-            <motion.div
-              key="assistant"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Assistant
-                onNavigate={handleNavigate}
-                userProfile={userProfile}
-              />
-            </motion.div>
-          )}
-
-          {activeTab === 'results' && (
-            <motion.div
-              key="results"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Results
-                userProfile={userProfile}
-                results={evaluationResults}
-                isLoading={isEvaluating}
-                error={evaluationError}
-                onReEvaluate={() => runEvaluation()}
-                onNavigate={handleNavigate}
-              />
-            </motion.div>
-          )}
-
-          {activeTab === 'documents' && (
-            <motion.div
-              key="documents"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Documents
-                userProfile={userProfile}
-                onUpdateProfile={handleUpdateProfile}
-                onNavigate={handleNavigate}
-              />
-            </motion.div>
-          )}
-
-          {activeTab === 'evidence' && (
-            <motion.div
-              key="evidence"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Evidence onNavigate={handleNavigate} />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div hidden={activeTab !== 'documents'}>
+          <Documents />
+        </div>
+        <div hidden={activeTab !== 'results'}>
+          <Results
+            userProfile={userProfile}
+            results={evaluationResults}
+            evaluated={evaluated}
+            isLoading={isEvaluating}
+            error={evaluationError}
+            filter={filter}
+            onFilter={setFilter}
+            onReEvaluate={() => runEvaluation()}
+            onNavigate={navigate}
+          />
+        </div>
+        {activeTab === 'evidence' && (
+          <Evidence key={location.schemeId} schemeId={location.schemeId || ''} onBack={goBack} />
+        )}
       </main>
-
-      {/* Footer */}
-      <footer className="mt-12 border-t border-slate-200 bg-white py-6 text-sm text-slate-600">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>
-            <span className="font-semibold text-slate-900">SchemeSaathi</span>
-            <span className="mx-2" aria-hidden="true">·</span>
-            Explore schemes and understand possible eligibility.
-          </p>
-          <p className="text-xs sm:text-right">Confirm current requirements with the official scheme authority before applying.</p>
-        </div>
+      <footer className="mt-6 border-t border-slate-200 bg-white py-6 px-4 text-sm text-slate-700">
+        SchemeSaathi · Confirm current requirements with the official scheme authority before applying.
       </footer>
     </div>
   );
 };
-
 export default App;

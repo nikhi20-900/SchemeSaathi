@@ -11,6 +11,7 @@ import type {
   Scheme,
   EligibilityCheckResponse,
   SchemeEligibilityResult,
+  AssistantOptions, AssistantResponse, EvidenceSource,
 } from '../types';
 
 const API_BASE = '/api';
@@ -37,7 +38,7 @@ async function initializeAnonymousSession(): Promise<void> {
       }
     }).catch(error => {
       anonymousSessionPromise = null;
-      throw error;
+      throw error instanceof TypeError ? new Error('Could not connect to SchemeSaathi. Check your connection and try again.') : error;
     });
   }
   return anonymousSessionPromise;
@@ -112,7 +113,7 @@ export async function fetchSchemes(): Promise<{ schemes: Scheme[]; total: number
 }
 
 export async function fetchSchemeById(schemeId: string): Promise<Scheme> {
-  return apiFetch<Scheme>(`${API_BASE}/eligibility/schemes/${schemeId}`);
+  return apiFetch<Scheme>(`${API_BASE}/eligibility/schemes/${encodeURIComponent(schemeId)}`);
 }
 
 // ─── Eligibility ────────────────────────────────────────
@@ -132,11 +133,23 @@ export async function checkEligibility(
 
 // ─── Assistant ──────────────────────────────────────────
 
-export async function queryAssistant(query: string) {
-  return apiFetch<{ response: string; sources?: any[] }>(`${API_BASE}/assistant/query`, {
+export async function queryAssistant(query: string, options: AssistantOptions) {
+  return apiFetch<AssistantResponse>(`${API_BASE}/assistant/query`, {
     method: 'POST',
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, ...options }),
   });
+}
+
+export async function fetchSchemeEvidence(schemeId: string): Promise<EvidenceSource[]> {
+  const data = await apiFetch<{ evidence: Array<{ scheme_id: string; source_title?: string; source_url?: string; content?: string; page_or_section?: string }> }>(
+    `${API_BASE}/schemes/${encodeURIComponent(schemeId)}/evidence`);
+  return data.evidence.map(record => ({
+    title: record.source_title || 'Untitled source',
+    url: record.source_url,
+    quote: record.content,
+    scheme_id: record.scheme_id,
+    section_title: record.page_or_section,
+  }));
 }
 
 // ─── Documents ──────────────────────────────────────────
@@ -157,32 +170,39 @@ export interface DocumentUploadResult {
   summary: string;
 }
 
-export async function uploadDocument(file: File): Promise<DocumentUploadResult> {
+export async function uploadDocument(
+  file: File, onProgress?: (stage: 'upload' | 'processing', percent?: number) => void,
+): Promise<DocumentUploadResult> {
   const formData = new FormData();
   formData.append('file', file);
   await initializeAnonymousSession();
-  const sendUpload = () => fetch(`${API_BASE}/documents/upload`, {
-    method: 'POST',
-    body: formData,
-    credentials: 'include',
+  const send = (): Promise<{ status: number; body: any }> => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}/documents/upload`);
+    xhr.withCredentials = true;
+    xhr.responseType = 'json';
+    xhr.timeout = 120_000;
+    onProgress?.('upload');
+    xhr.upload.onprogress = event => onProgress?.('upload', event.lengthComputable ? Math.round(event.loaded / event.total * 100) : undefined);
+    xhr.upload.onload = () => onProgress?.('processing');
+    xhr.onerror = () => reject(new Error('Could not connect to SchemeSaathi. Check your connection and try again.'));
+    xhr.ontimeout = () => reject(new Error('No response received in time. The server may still be processing the file.'));
+    xhr.onload = () => resolve({ status: xhr.status, body: xhr.response });
+    xhr.send(formData);
   });
-  let res: Response;
-  try {
-    res = await sendUpload();
-  } catch {
-    throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
-  }
-  if (res.status === 401) {
+  let response = await send();
+  if (response.status === 401) {
     anonymousSessionPromise = null;
     await initializeAnonymousSession();
-    try {
-      res = await sendUpload();
-    } catch {
-      throw new Error('Could not connect to SchemeSaathi. Check your connection and try again.');
-    }
+    response = await send();
   }
-  if (!res.ok) throw new Error(await readErrorMessage(res, `Upload failed (${res.status}).`));
-  return res.json() as Promise<DocumentUploadResult>;
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(typeof response.body?.detail === 'string' ? response.body.detail : `Upload failed (${response.status}). Choose a document to try again.`);
+  }
+  if (!response.body || !Array.isArray(response.body.profile_comparison) || !response.body.extracted_data) {
+    throw new Error('The server returned an incomplete document review.');
+  }
+  return response.body as DocumentUploadResult;
 }
 
 // ─── Mock Data (fallback when backend is unavailable) ───

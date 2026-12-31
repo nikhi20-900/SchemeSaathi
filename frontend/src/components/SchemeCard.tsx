@@ -20,11 +20,8 @@ export const SchemeCard: React.FC<SchemeCardProps> = ({
   onClick,
 }) => {
   return (
-    <motion.div
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.995 }}
-      onClick={onClick}
-      className="civic-card rounded-xl p-5 cursor-pointer group"
+    <article
+      className="civic-card rounded-xl p-5 group"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
@@ -32,23 +29,23 @@ export const SchemeCard: React.FC<SchemeCardProps> = ({
             {overallStatus && <EligibilityBadge status={overallStatus} />}
           </div>
           <h3 className="font-semibold text-charcoal-900 text-base mb-1 group-hover:text-terracotta-600 transition-colors">
-            {scheme.name}
+            <button type="button" className="text-left underline text-blue-800 min-h-11" onClick={onClick}>{scheme.name}</button>
           </h3>
           <div className="flex flex-wrap items-center gap-3 mb-2">
-            <span className="flex items-center gap-1 text-xs text-charcoal-700/60">
+            <span className="flex items-center gap-1 text-xs text-slate-600">
               <Building2 className="w-3 h-3" />
               {scheme.department}
             </span>
-            <span className="flex items-center gap-1 text-xs text-charcoal-700/60">
+            <span className="flex items-center gap-1 text-xs text-slate-600">
               <MapPin className="w-3 h-3" />
               {scheme.state}
             </span>
           </div>
-          <p className="text-sm text-charcoal-700/70 line-clamp-2">{scheme.description}</p>
+          <p className="text-sm text-slate-700 line-clamp-2">{scheme.description}</p>
 
           {passCount !== undefined && totalCount !== undefined && totalCount > 0 && (
             <div className="mt-3">
-              <div className="flex items-center justify-between text-xs text-charcoal-700/60 mb-1">
+              <div className="flex items-center justify-between text-xs text-slate-600 mb-1">
                 <span>Criteria matched</span>
                 <span className="font-semibold text-charcoal-800">{passCount}/{totalCount}</span>
               </div>
@@ -67,8 +64,8 @@ export const SchemeCard: React.FC<SchemeCardProps> = ({
           )}
         </div>
 
-        <ChevronRight className="w-5 h-5 text-charcoal-700/30 group-hover:text-terracotta-500 transition-colors flex-shrink-0 mt-1" />
+        <ChevronRight aria-hidden="true" className="w-5 h-5 text-charcoal-700/30 group-hover:text-terracotta-500 transition-colors flex-shrink-0 mt-1" />
       </div>
-    </motion.div>
+    </article>
   );
 };

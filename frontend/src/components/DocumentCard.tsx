@@ -21,14 +21,14 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({ document, fileName, 
         </div>
         <div className="text-center">
           <p className="text-sm font-medium">Upload Document</p>
-          <p className="text-xs mt-0.5">PDF, JPG, or PNG up to 10MB</p>
+          <p className="text-xs mt-0.5">PDF, JPG, or PNG up to 10 MB</p>
         </div>
       </button>
     );
   }
 
   const statusConfig = {
-    VERIFIED: { icon: <CheckCircle className="w-4 h-4 text-sage-600" />, bg: 'bg-sage-50', border: 'border-sage-200', label: 'Verified' },
+    VERIFIED: { icon: <CheckCircle className="w-4 h-4 text-sage-600" />, bg: 'bg-sage-50', border: 'border-sage-200', label: 'Profile fields match' },
     MISMATCH: { icon: <AlertCircle className="w-4 h-4 text-red-500" />, bg: 'bg-red-50', border: 'border-red-200', label: 'Mismatch' },
     NEEDS_REVIEW: { icon: <AlertCircle className="w-4 h-4 text-saffron-500" />, bg: 'bg-saffron-50', border: 'border-saffron-100', label: 'Needs Review' },
   };

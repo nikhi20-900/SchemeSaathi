@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 
 interface LoadingStateProps {
@@ -9,10 +9,11 @@ interface LoadingStateProps {
 }
 
 export const LoadingState: React.FC<LoadingStateProps> = ({
-  message = 'Processing official guidelines…',
+  message = 'Loading…',
   steps,
   currentStep = 0,
 }) => {
+  const reducedMotion = useReducedMotion();
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -20,14 +21,13 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      aria-busy="true"
       className="flex flex-col items-center justify-center py-16 px-8"
     >
       <motion.div
-        animate={{ rotate: 360 }}
-        transition={{ duration: 1.2, repeat: Infinity, ease: 'linear' }}
+        animate={{ rotate: reducedMotion ? 0 : 360 }}
+        transition={{ duration: 1.2, repeat: reducedMotion ? 0 : Infinity, ease: 'linear' }}
       >
-        <Loader2 className="w-8 h-8 text-terracotta-500" />
+        <Loader2 aria-hidden="true" className="w-8 h-8 text-terracotta-500" />
       </motion.div>
 
       <p className="mt-4 text-sm font-medium text-charcoal-700">{message}</p>
@@ -85,7 +85,7 @@ export const EmptyState: React.FC<{ title: string; description: string; action?:
       <span className="text-2xl">📋</span>
     </div>
     <h3 className="text-base font-semibold text-charcoal-800 mb-1">{title}</h3>
-    <p className="text-sm text-charcoal-700/60 max-w-sm">{description}</p>
+    <p className="text-sm text-slate-700 max-w-sm">{description}</p>
     {action && <div className="mt-4">{action}</div>}
   </motion.div>
 );

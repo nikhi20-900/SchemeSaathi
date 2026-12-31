@@ -21,3 +21,7 @@ uploads/
 backend/uploads/
 
 .DS_Store
+
+# Frontend browser-test output
+frontend/test-results/
+frontend/playwright-report/

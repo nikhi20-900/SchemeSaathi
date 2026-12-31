@@ -95,8 +95,10 @@ export interface AssistantMessage {
 
 export interface EvidenceSource {
   title: string;
-  url: string;
+  url?: string | null;
   quote?: string;
+  scheme_name?: string;
+  section_title?: string;
   scheme_id?: string;
 }
 
@@ -117,4 +119,31 @@ export interface NavigationState {
   currentPage: PageId;
   selectedSchemeId?: string;
   selectedDocumentId?: string;
+}
+
+export type AssistantLanguage = 'en' | 'hi' | 'kn';
+export interface ConversationTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+export interface AssistantOptions {
+  language: AssistantLanguage;
+  state?: string;
+  category?: string;
+  conversation_history: ConversationTurn[];
+}
+export interface SourceCitation {
+  scheme_id: string;
+  scheme_name: string;
+  source_title?: string | null;
+  source_url?: string | null;
+  section_title?: string | null;
+  matched_snippet?: string | null;
+}
+export interface AssistantResponse {
+  query: string;
+  language: AssistantLanguage;
+  response: string;
+  sources: SourceCitation[];
+  disclaimer: string;
 }
