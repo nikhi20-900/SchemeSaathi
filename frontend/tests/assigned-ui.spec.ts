@@ -818,12 +818,14 @@ test('assistant prefills profile filters with override support and auto-scrolls 
   await expect.poll(() => requests.length).toBe(1);
   expect(requests[0]).toMatchObject({ state: 'Karnataka', category: '2A' });
 
-  // User override sticks for subsequent queries.
+  // User override sticks for subsequent queries, and replying near bottom scrolls forward.
   await page.getByLabel('State filter').selectOption('All India');
   await page.getByLabel('Your question').fill('Second question');
   await page.getByRole('button', { name: 'Send question' }).click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1]).toMatchObject({ state: 'All India', category: '2A' });
+  await expect(page.locator('[role=log] article')).toHaveCount(4);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 
   // When scrolled up reading older messages while a reply is pending, do not jump away.
   gate = new Promise<void>((resolve) => {
@@ -832,9 +834,11 @@ test('assistant prefills profile filters with override support and auto-scrolls 
   await page.getByLabel('Your question').fill('Third question');
   await page.getByRole('button', { name: 'Send question' }).click();
   await expect.poll(() => requests.length).toBe(3);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   const scrollBefore = await page.evaluate(() => window.scrollY);
+  expect(scrollBefore).toBe(0);
   release();
   await expect(page.locator('[role=log] article')).toHaveCount(6);
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
