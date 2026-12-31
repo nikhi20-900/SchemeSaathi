@@ -59,12 +59,12 @@ button {
   box-shadow: 0 3px 10px rgba(16, 24, 40, 0.07);
 }
 
-.status-pass { @apply bg-sage-50 text-sage-700 border-sage-200; }
-.status-fail { @apply bg-red-50 text-red-700 border-red-200; }
-.status-needs-verification { @apply bg-saffron-50 text-saffron-600 border-saffron-100; }
-.status-eligible { @apply bg-sage-50 border-sage-200; }
+.status-pass { @apply bg-green-50 text-green-900 border-green-200; }
+.status-fail { @apply bg-red-50 text-red-800 border-red-200; }
+.status-needs-verification { @apply bg-amber-50 text-amber-900 border-amber-200; }
+.status-eligible { @apply bg-green-50 border-green-200; }
 .status-ineligible { @apply bg-red-50 border-red-200; }
-.status-partial { @apply bg-saffron-50 border-saffron-100; }
+.status-partial { @apply bg-amber-50 border-amber-200; }
 
 .btn-primary {
   @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold
@@ -76,12 +76,6 @@ button {
   @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5
     text-sm font-semibold text-slate-800 hover:bg-slate-50 hover:border-slate-400
     focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2;
-}
-
-.btn-terracotta {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold
-    bg-terracotta-600 text-white hover:bg-terracotta-700
-    focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta-700 focus-visible:ring-offset-2;
 }
 
 .input-field {

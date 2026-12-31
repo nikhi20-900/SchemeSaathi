@@ -5,41 +5,41 @@ import type { CriterionVerdict, OverallStatus } from '../types';
 const VERDICT_CONFIG: Record<CriterionVerdict, { icon: React.ReactNode; classes: string; label: string }> = {
   PASS: {
     icon: <CheckCircle className="w-3.5 h-3.5" />,
-    classes: 'bg-sage-50 text-sage-700 border-sage-200',
+    classes: 'bg-green-50 text-green-900 border-green-200',
     label: 'Meets requirement',
   },
   FAIL: {
     icon: <XCircle className="w-3.5 h-3.5" />,
-    classes: 'bg-red-50 text-red-700 border-red-200',
+    classes: 'bg-red-50 text-red-800 border-red-200',
     label: 'Does not meet',
   },
   NEEDS_VERIFICATION: {
     icon: <AlertTriangle className="w-3.5 h-3.5" />,
-    classes: 'bg-saffron-50 text-amber-900 border-saffron-100',
+    classes: 'bg-amber-50 text-amber-900 border-amber-200',
     label: 'Check needed',
   },
 };
 
 const STATUS_CONFIG: Record<OverallStatus | 'ERROR', { classes: string; label: string; dot: string }> = {
   ELIGIBLE: {
-    classes: 'bg-sage-50 text-sage-700 border-sage-200',
+    classes: 'bg-green-50 text-green-900 border-green-200',
     label: 'Possible match',
-    dot: 'bg-sage-500',
+    dot: 'bg-green-700',
   },
   INELIGIBLE: {
-    classes: 'bg-red-50 text-red-700 border-red-200',
+    classes: 'bg-red-50 text-red-800 border-red-200',
     label: 'Does not match',
-    dot: 'bg-red-500',
+    dot: 'bg-red-600',
   },
   PARTIALLY_ELIGIBLE: {
-    classes: 'bg-saffron-50 text-amber-900 border-saffron-100',
+    classes: 'bg-amber-50 text-amber-900 border-amber-200',
     label: 'More information needed',
-    dot: 'bg-saffron-500',
+    dot: 'bg-amber-600',
   },
   ERROR: {
-    classes: 'bg-gray-100 text-gray-600 border-gray-200',
+    classes: 'bg-slate-100 text-slate-700 border-slate-200',
     label: 'Could not evaluate',
-    dot: 'bg-gray-400',
+    dot: 'bg-slate-500',
   },
 };
 

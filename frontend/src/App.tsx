@@ -11,9 +11,15 @@ import Documents from './pages/Documents';
 import Results, { type ResultsFilter } from './pages/Results';
 import Evidence from './pages/Evidence';
 import { checkEligibility, fetchProfile, saveProfile, subscribeSessionInvalidation } from './services/api';
+import { locationToHash, parseHashLocation, type AppLocation } from './utils/routing';
 import type { PageId, UserProfile, SchemeEligibilityResult } from './types';
 
-type Location = { page: PageId; schemeId?: string };
+function hasSavedProfileDetails(profile: UserProfile): boolean {
+  return Object.entries(profile).some(
+    ([key, value]) => key !== 'id' && value !== null && value !== undefined && value !== '',
+  );
+}
+
 const PAGE_TITLES: Record<string, string> = {
   home: 'Home',
   schemes: 'Find schemes',
@@ -25,9 +31,9 @@ const PAGE_TITLES: Record<string, string> = {
   evidence: 'Scheme sources',
 };
 export const App: React.FC = () => {
-  const [location, setLocation] = useState<Location>({ page: 'home' });
-  const [hasVisitedSchemes, setHasVisitedSchemes] = useState(false);
-  const [backStack, setBackStack] = useState<Location[]>([]);
+  const [location, setLocation] = useState<AppLocation>(() => parseHashLocation(window.location.hash));
+  const [hasVisitedSchemes, setHasVisitedSchemes] = useState(() => parseHashLocation(window.location.hash).page === 'schemes');
+  const [backStack, setBackStack] = useState<AppLocation[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile>({});
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState(false);
@@ -43,11 +49,51 @@ export const App: React.FC = () => {
   const [filter, setFilter] = useState<ResultsFilter>('ALL');
   const mainRef = useRef<HTMLElement>(null);
   const previousLocation = useRef(location);
+  const locationRef = useRef(location);
   const evaluationSequence = useRef(0);
   const navigationSequence = useRef(0);
   const profileSavePending = useRef(false);
   const sessionSequence = useRef(0);
   const activeTab = location.page;
+  locationRef.current = location;
+
+  useEffect(() => {
+    const initial = parseHashLocation(window.location.hash);
+    if (!window.history.state || typeof window.history.state.depth !== 'number') {
+      window.history.replaceState(
+        { depth: 0, backStack: [] },
+        '',
+        window.location.hash ? locationToHash(initial) : '#/',
+      );
+    }
+
+    const handlePopState = (event: PopStateEvent) => {
+      ++navigationSequence.current;
+      const nextLoc = parseHashLocation(window.location.hash);
+      const nextStack = Array.isArray(event.state?.backStack) ? event.state.backStack : [];
+      setBackStack(nextStack);
+      setLocation(nextLoc);
+    };
+
+    const handleHashChange = () => {
+      const nextLoc = parseHashLocation(window.location.hash);
+      if (
+        nextLoc.page !== locationRef.current.page ||
+        nextLoc.schemeId !== locationRef.current.schemeId
+      ) {
+        ++navigationSequence.current;
+        setBackStack([]);
+        setLocation(nextLoc);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('hashchange', handleHashChange);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('hashchange', handleHashChange);
+    };
+  }, []);
 
   useEffect(() => subscribeSessionInvalidation(() => {
     ++sessionSequence.current;
@@ -116,16 +162,44 @@ export const App: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (
+      activeTab === 'results' &&
+      !profileLoading &&
+      !profileError &&
+      !evaluated &&
+      !isEvaluating &&
+      !evaluationError &&
+      hasSavedProfileDetails(userProfile)
+    ) {
+      void runEvaluation(userProfile);
+    }
+  }, [activeTab, profileLoading, profileError, evaluated, isEvaluating, evaluationError, userProfile]);
+
   const navigate = (page: PageId, data?: string) => {
     if (page === location.page && data === location.schemeId) return;
     ++navigationSequence.current;
-    setBackStack((stack) => [...stack, location]);
-    setLocation({ page, schemeId: data });
+    const nextLoc: AppLocation = { page, schemeId: data };
+    const nextStack = [...backStack, location];
+    const nextDepth = (typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0) + 1;
+    window.history.pushState({ depth: nextDepth, backStack: nextStack }, '', locationToHash(nextLoc));
+    setBackStack(nextStack);
+    setLocation(nextLoc);
   };
   const goBack = () => {
     ++navigationSequence.current;
-    setLocation(backStack[backStack.length - 1] ?? { page: 'schemes' });
-    setBackStack((stack) => stack.slice(0, -1));
+    if (backStack.length > 0 && (window.history.state?.depth ?? 0) > 0) {
+      window.history.back();
+      return;
+    }
+    const fallback: AppLocation =
+      location.page === 'evidence' && location.schemeId
+        ? { page: 'scheme-details', schemeId: location.schemeId }
+        : { page: 'schemes' };
+    const nextDepth = (typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0) + 1;
+    window.history.pushState({ depth: nextDepth, backStack: [] }, '', locationToHash(fallback));
+    setBackStack([]);
+    setLocation(fallback);
   };
   const handleUseProfile = async (draft: UserProfile) => {
     if (profileSavePending.current) throw new Error('A profile save is already in progress.');
@@ -164,8 +238,12 @@ export const App: React.FC = () => {
         activeTab={activeTab}
         onSelectTab={(page) => {
           ++navigationSequence.current;
+          if (page === location.page && !location.schemeId) return;
+          const nextLoc: AppLocation = { page };
+          const nextDepth = (typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0) + 1;
+          window.history.pushState({ depth: nextDepth, backStack: [] }, '', locationToHash(nextLoc));
           setBackStack([]);
-          setLocation({ page });
+          setLocation(nextLoc);
         }}
       />
       <p className="bg-amber-50 border-b border-amber-200 p-3 text-sm text-amber-950" role="note">
@@ -216,6 +294,12 @@ export const App: React.FC = () => {
             key={location.schemeId}
             schemeId={location.schemeId || ''}
             onNavigate={navigate}
+            onCheckMatches={() => {
+              navigate('results');
+              if (!profileLoading && !profileError && !isEvaluating && hasSavedProfileDetails(userProfile)) {
+                void runEvaluation(userProfile);
+              }
+            }}
             onBack={goBack}
           />
         )}

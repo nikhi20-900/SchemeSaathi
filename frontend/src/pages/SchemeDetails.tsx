@@ -8,10 +8,11 @@ import { displayValue, safeSourceUrl } from '../utils/presentation';
 interface Props {
   schemeId: string;
   onNavigate: (page: PageId, data?: string) => void;
+  onCheckMatches: () => void;
   onBack: () => void;
 }
 
-export default function SchemeDetails({ schemeId, onNavigate, onBack }: Props) {
+export default function SchemeDetails({ schemeId, onNavigate, onCheckMatches, onBack }: Props) {
   const [scheme, setScheme] = useState<Scheme | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -88,7 +89,7 @@ export default function SchemeDetails({ schemeId, onNavigate, onBack }: Props) {
             ) : null}
           </section>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-primary" onClick={() => onNavigate('results')}>
+            <button className="btn-primary" onClick={onCheckMatches}>
               See possible matches
             </button>
             <button className="btn-secondary" onClick={() => onNavigate('evidence', scheme.id)}>

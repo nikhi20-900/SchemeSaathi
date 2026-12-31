@@ -28,8 +28,8 @@ export const SchemeCard: React.FC<SchemeCardProps> = ({
           <div className="flex items-center gap-2 mb-2">
             {overallStatus && <EligibilityBadge status={overallStatus} />}
           </div>
-          <h3 className="font-semibold text-charcoal-900 text-base mb-1 group-hover:text-terracotta-600 transition-colors">
-            <button type="button" className="text-left underline text-blue-800 min-h-11" onClick={onClick}>{scheme.name}</button>
+          <h3 className="font-semibold text-slate-900 text-base mb-1 group-hover:text-blue-900 transition-colors">
+            <button type="button" className="text-left underline text-blue-800 hover:text-blue-900 min-h-11" onClick={onClick}>{scheme.name}</button>
           </h3>
           <div className="flex flex-wrap items-center gap-3 mb-2">
             <span className="flex items-center gap-1 text-xs text-slate-600">
@@ -47,16 +47,16 @@ export const SchemeCard: React.FC<SchemeCardProps> = ({
             <div className="mt-3">
               <div className="flex items-center justify-between text-xs text-slate-600 mb-1">
                 <span>Criteria matched</span>
-                <span className="font-semibold text-charcoal-800">{passCount}/{totalCount}</span>
+                <span className="font-semibold text-slate-800">{passCount}/{totalCount}</span>
               </div>
-              <div className="h-1.5 bg-linen-200 rounded-full overflow-hidden">
+              <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${(passCount / totalCount) * 100}%` }}
                   transition={{ duration: 0.6, ease: 'easeOut' }}
                   className={`h-full rounded-full ${
-                    overallStatus === 'ELIGIBLE' ? 'bg-sage-500' :
-                    overallStatus === 'INELIGIBLE' ? 'bg-red-400' : 'bg-saffron-500'
+                    overallStatus === 'ELIGIBLE' ? 'bg-green-700' :
+                    overallStatus === 'INELIGIBLE' ? 'bg-red-600' : 'bg-amber-600'
                   }`}
                 />
               </div>
@@ -64,7 +64,7 @@ export const SchemeCard: React.FC<SchemeCardProps> = ({
           )}
         </div>
 
-        <ChevronRight aria-hidden="true" className="w-5 h-5 text-charcoal-700/30 group-hover:text-terracotta-500 transition-colors flex-shrink-0 mt-1" />
+        <ChevronRight aria-hidden="true" className="w-5 h-5 text-slate-400 group-hover:text-blue-800 transition-colors flex-shrink-0 mt-1" />
       </div>
     </article>
   );

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EvidenceCard } from '../components/EvidenceCard';
 import { queryAssistant } from '../services/api';
 import type {
@@ -38,18 +38,70 @@ const DEMO_REPLIES: Record<AssistantLanguage, string> = {
   kn: 'ಡೆಮೋ ಉದಾಹರಣೆ: ಲೈವ್ ಸಹಾಯಕ ಲಭ್ಯವಿಲ್ಲ. ಯೋಜನೆಗಳನ್ನು ನೋಡಿ ಮತ್ತು ಸಂಬಂಧಿತ ಇಲಾಖೆಯಿಂದ ಅಗತ್ಯಗಳನ್ನು ದೃಢೀಕರಿಸಿ.',
 };
 
-export default function Assistant({ onNavigate }: Props) {
+const DEFAULT_STATES = ['Karnataka', 'All India'];
+const DEFAULT_CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS', '2A', '2B', '3A', '3B'];
+
+export default function Assistant({ onNavigate, userProfile }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [language, setLanguage] = useState<AssistantLanguage>('en');
-  const [state, setState] = useState('');
-  const [category, setCategory] = useState('');
+  const [state, setState] = useState(() => userProfile.state || '');
+  const [category, setCategory] = useState(() => userProfile.category || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<{ query: string; options: AssistantOptions } | null>(null);
   const busy = useRef(false);
   const questionRef = useRef<HTMLInputElement>(null);
+  const logRef = useRef<HTMLElement>(null);
+  const lastMessageRef = useRef<HTMLElement>(null);
+  const stateEdited = useRef(false);
+  const categoryEdited = useRef(false);
+  const shouldAutoScroll = useRef(false);
+  const prevMessageCount = useRef(0);
   const nextId = useRef(1);
+
+  const stateOptions = userProfile.state && !DEFAULT_STATES.includes(userProfile.state)
+    ? [userProfile.state, ...DEFAULT_STATES]
+    : DEFAULT_STATES;
+  const categoryOptions = userProfile.category && !DEFAULT_CATEGORIES.includes(userProfile.category)
+    ? [userProfile.category, ...DEFAULT_CATEGORIES]
+    : DEFAULT_CATEGORIES;
+
+  useEffect(() => {
+    if (!stateEdited.current) {
+      setState(userProfile.state || '');
+    }
+  }, [userProfile.state]);
+
+  useEffect(() => {
+    if (!categoryEdited.current) {
+      setCategory(userProfile.category || '');
+    }
+  }, [userProfile.category]);
+
+  const isNearBottom = () => {
+    const log = logRef.current;
+    if (!log) return true;
+    return log.getBoundingClientRect().bottom <= window.innerHeight + 120;
+  };
+
+  useEffect(() => {
+    if (messages.length > prevMessageCount.current && shouldAutoScroll.current) {
+      const target = lastMessageRef.current;
+      if (target && target.offsetParent !== null) {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const rect = target.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight || rect.top < 0) {
+          target.scrollIntoView({
+            behavior: reduced ? 'auto' : 'smooth',
+            block: rect.height > window.innerHeight * 0.7 ? 'start' : 'nearest',
+          });
+        }
+      }
+    }
+    prevMessageCount.current = messages.length;
+    shouldAutoScroll.current = false;
+  }, [messages.length]);
 
   const send = async (query: string, previous?: { query: string; options: AssistantOptions }) => {
     const text = query.trim();
@@ -70,6 +122,7 @@ export default function Assistant({ onNavigate }: Props) {
     setRetry(null);
     setLoading(true);
     if (!previous) {
+      shouldAutoScroll.current = isNearBottom();
       setMessages((old) => [...old, { id: nextId.current++, role: 'user', content: text }]);
       setInput('');
     } else {
@@ -77,6 +130,7 @@ export default function Assistant({ onNavigate }: Props) {
     }
     try {
       const data = await queryAssistant(text, options);
+      shouldAutoScroll.current = isNearBottom();
       setMessages((old) => [
         ...old,
         {
@@ -103,6 +157,7 @@ export default function Assistant({ onNavigate }: Props) {
     } catch {
       setError('The assistant service could not answer. Try the same question again.');
       setRetry({ query: text, options });
+      shouldAutoScroll.current = isNearBottom();
       setMessages((old) => [
         ...old,
         {
@@ -150,11 +205,15 @@ export default function Assistant({ onNavigate }: Props) {
             className="select-field mt-1"
             disabled={loading}
             value={state}
-            onChange={(e) => setState(e.target.value)}
+            onChange={(e) => {
+              stateEdited.current = true;
+              setState(e.target.value);
+            }}
           >
             <option value="">All states</option>
-            <option>Karnataka</option>
-            <option>All India</option>
+            {stateOptions.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
           </select>
         </label>
         <label className="text-sm font-semibold min-w-0 break-words">
@@ -163,11 +222,14 @@ export default function Assistant({ onNavigate }: Props) {
             className="select-field mt-1"
             disabled={loading}
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => {
+              categoryEdited.current = true;
+              setCategory(e.target.value);
+            }}
           >
             <option value="">Any category</option>
-            {['General', 'OBC', 'SC', 'ST', 'EWS'].map((c) => (
-              <option key={c}>{c}</option>
+            {categoryOptions.map((c) => (
+              <option key={c} value={c}>{c}</option>
             ))}
           </select>
         </label>
@@ -180,6 +242,7 @@ export default function Assistant({ onNavigate }: Props) {
         ))}
       </div>
       <section
+        ref={logRef}
         role="log"
         aria-label="Conversation"
         aria-live="polite"
@@ -191,9 +254,10 @@ export default function Assistant({ onNavigate }: Props) {
             Start a conversation using one of the questions above or write your own.
           </p>
         )}
-        {messages.map((message) => (
+        {messages.map((message, index) => (
           <article
             key={message.id}
+            ref={index === messages.length - 1 ? lastMessageRef : undefined}
             className={`rounded-lg p-4 break-words ${message.role === 'user' ? 'bg-blue-50 ml-auto max-w-[95%] sm:max-w-[85%]' : 'bg-slate-50'}`}
           >
             <h2 className="font-semibold text-sm mb-2">

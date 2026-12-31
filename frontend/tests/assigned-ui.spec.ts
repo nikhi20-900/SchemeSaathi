@@ -727,3 +727,113 @@ test('a rejected profile save requires deliberate reload and cannot replay into 
   expect(saves).toBe(1);
   expect(reads).toBe(1);
 });
+
+test('hash routing preserves views across reload and supports browser Back/Forward', async ({ page }) => {
+  await mockApi(page);
+  await nav(page, 'Find schemes');
+  await expect(page).toHaveURL(/#\/schemes$/);
+  await page.getByRole('button', { name: scheme.name }).click();
+  await expect(page).toHaveURL(/#\/schemes\/TEST-1$/);
+  await expect(page.getByRole('heading', { name: scheme.name })).toBeVisible();
+  await page.getByRole('button', { name: 'Review scheme sources' }).click();
+  await expect(page).toHaveURL(/#\/schemes\/TEST-1\/evidence$/);
+  await expect(page.getByText('Reference snippet')).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/schemes\/TEST-1$/);
+  await expect(page.getByRole('heading', { name: scheme.name })).toBeVisible();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/schemes\/TEST-1\/evidence$/);
+  await expect(page.getByText('Reference snippet')).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(/#\/schemes\/TEST-1\/evidence$/);
+  await expect(page.getByText('Reference snippet')).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/#\/schemes\/TEST-1$/);
+  await expect(page.getByRole('heading', { name: scheme.name })).toBeVisible();
+});
+
+test('SchemeDetails triggers eligibility check when saved profile details exist, and prompts when empty', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await nav(page, 'Find schemes');
+  await page.getByRole('button', { name: scheme.name }).click();
+  await page.getByRole('button', { name: 'See possible matches' }).click();
+  await expect(page).toHaveURL(/#\/results$/);
+  await expect(page.getByRole('heading', { name: 'Missing information (1)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Unmet requirements (1)' })).toBeVisible();
+
+  // When no profile details are saved yet, prompt instead of evaluating an empty profile.
+  let checks = 0;
+  await page.route('**/api/profile', (route) => route.fulfill({ json: {} }));
+  await page.route('**/api/eligibility/check', (route) => {
+    checks++;
+    return route.fulfill({ json: { results: [], total_schemes_evaluated: 0 } });
+  });
+  await page.goto('/#/schemes/TEST-1');
+  await page.reload();
+  await page.getByRole('button', { name: 'See possible matches' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your details first' })).toBeVisible();
+  expect(checks).toBe(0);
+});
+
+test('assistant prefills profile filters with override support and auto-scrolls only near bottom', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  await mockApi(page);
+  await page.route('**/api/profile', (route) =>
+    route.fulfill({ json: { age: 20, state: 'Karnataka', category: '2A' } }),
+  );
+  let release!: () => void;
+  let gate: Promise<void> | null = null;
+  const requests: any[] = [];
+  await page.route('**/api/assistant/query', async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (gate) await gate;
+    return route.fulfill({
+      json: {
+        language: 'en',
+        response_language: 'en',
+        response_mode: 'generated',
+        response: 'Detailed scheme guidance line\n'.repeat(18),
+        sources: [],
+        disclaimer: 'Confirm requirements.',
+      },
+    });
+  });
+
+  await nav(page, 'Ask');
+  await expect(page.getByLabel('State filter')).toHaveValue('Karnataka');
+  await expect(page.getByLabel('Category preference')).toHaveValue('2A');
+
+  // Sending while near bottom auto-scrolls to the reply.
+  await page.getByLabel('Your question').fill('First question');
+  await page.getByRole('button', { name: 'Send question' }).click();
+  await expect(page.getByText('First question')).toBeVisible();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0]).toMatchObject({ state: 'Karnataka', category: '2A' });
+
+  // User override sticks for subsequent queries.
+  await page.getByLabel('State filter').selectOption('All India');
+  await page.getByLabel('Your question').fill('Second question');
+  await page.getByRole('button', { name: 'Send question' }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({ state: 'All India', category: '2A' });
+
+  // When scrolled up reading older messages while a reply is pending, do not jump away.
+  gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.getByLabel('Your question').fill('Third question');
+  await page.getByRole('button', { name: 'Send question' }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  release();
+  await expect(page.locator('[role=log] article')).toHaveCount(6);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+});

@@ -162,8 +162,8 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
       <div>
-        <h1 className="text-2xl font-bold text-charcoal-900 mb-1">Find schemes that may fit</h1>
-        <p className="text-sm text-charcoal-700/70 mb-5">
+        <h1 className="text-2xl font-bold text-slate-900 mb-1">Find schemes that may fit</h1>
+        <p className="text-sm text-slate-700 mb-5">
           Answer a few optional questions. You can skip anything you do not know.
         </p>
 
@@ -185,7 +185,7 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
         </div>
 
         <div className="mb-6">
-          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-charcoal-700">
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-700">
             <span>
               {step < STEPS.length
                 ? `Step ${progress} of ${STEPS.length}: ${STEPS[step].title}`
@@ -204,10 +204,10 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                 ? `Step ${progress} of ${STEPS.length}: ${STEPS[step].title}`
                 : 'Review your answers'
             }
-            className="h-2 overflow-hidden rounded-full bg-linen-200"
+            className="h-2 overflow-hidden rounded-full bg-slate-200"
           >
             <div
-              className="h-full rounded-full bg-terracotta-500 transition-all"
+              className="h-full rounded-full bg-blue-800 transition-all"
               style={{ width: `${(progress / STEPS.length) * 100}%` }}
             />
           </div>
@@ -218,7 +218,7 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                 <li key={item.title}>
                   <span
                     aria-current={step === index ? 'step' : undefined}
-                    className={`flex items-center gap-1.5 text-[11px] sm:text-xs ${step === index ? 'font-bold text-charcoal-900' : index < step ? 'font-medium text-sage-700' : 'text-slate-600'}`}
+                    className={`flex items-center gap-1.5 text-[11px] sm:text-xs ${step === index ? 'font-bold text-slate-900' : index < step ? 'font-medium text-green-800' : 'text-slate-600'}`}
                   >
                     <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     <span className="break-words">{item.title}</span>
@@ -234,7 +234,7 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
           <fieldset disabled={saving || submitting} aria-label="Profile answers" className="min-w-0">
           {step < STEPS.length ? (
             <>
-              <h2 ref={headingRef} tabIndex={-1} className="text-lg font-bold text-charcoal-900">
+              <h2 ref={headingRef} tabIndex={-1} className="text-lg font-bold text-slate-900">
                 {STEPS[step].title}
               </h2>
 
@@ -242,10 +242,10 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                 <fieldset className="mt-4 space-y-4">
                   <legend className="sr-only">Location details</legend>
                   <div>
-                    <label htmlFor="profile-state" className="block text-sm font-semibold text-charcoal-800">
+                    <label htmlFor="profile-state" className="block text-sm font-semibold text-slate-800">
                       State or union territory
                     </label>
-                    <p id="state-help" className="mt-1 text-xs text-charcoal-700/70">
+                    <p id="state-help" className="mt-1 text-xs text-slate-600">
                       This helps find schemes run by your state. You can skip it if you are unsure.
                     </p>
                     <select
@@ -266,11 +266,11 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                   <div>
                     <label
                       htmlFor="profile-district"
-                      className="block text-sm font-semibold text-charcoal-800"
+                      className="block text-sm font-semibold text-slate-800"
                     >
                       District <span className="font-normal text-slate-600">(optional)</span>
                     </label>
-                    <p id="district-help" className="mt-1 text-xs text-charcoal-700/70">
+                    <p id="district-help" className="mt-1 text-xs text-slate-600">
                       Some local schemes depend on your district.
                     </p>
                     <input
@@ -292,11 +292,11 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                   <div>
                     <label
                       htmlFor="profile-education"
-                      className="block text-sm font-semibold text-charcoal-800"
+                      className="block text-sm font-semibold text-slate-800"
                     >
                       Highest education completed
                     </label>
-                    <p id="education-help" className="mt-1 text-xs text-charcoal-700/70">
+                    <p id="education-help" className="mt-1 text-xs text-slate-600">
                       Schemes may have different study-level requirements. Leave it blank if you are not sure.
                     </p>
                     <select
@@ -315,10 +315,10 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="profile-course" className="block text-sm font-semibold text-charcoal-800">
+                    <label htmlFor="profile-course" className="block text-sm font-semibold text-slate-800">
                       Course or field of study <span className="font-normal text-slate-600">(optional)</span>
                     </label>
-                    <p id="course-help" className="mt-1 text-xs text-charcoal-700/70">
+                    <p id="course-help" className="mt-1 text-xs text-slate-600">
                       This helps compare course-specific requirements.
                     </p>
                     <input
@@ -332,10 +332,10 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                     />
                   </div>
                   <div>
-                    <label htmlFor="profile-age" className="block text-sm font-semibold text-charcoal-800">
+                    <label htmlFor="profile-age" className="block text-sm font-semibold text-slate-800">
                       Age <span className="font-normal text-slate-600">(optional)</span>
                     </label>
-                    <p id="age-help" className="mt-1 text-xs text-charcoal-700/70">
+                    <p id="age-help" className="mt-1 text-xs text-slate-600">
                       Some schemes set age limits. We only use this answer to compare those requirements.
                     </p>
                     <input
@@ -357,7 +357,7 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                   <div>
                     <label
                       htmlFor="profile-student"
-                      className="block text-sm font-semibold text-charcoal-800"
+                      className="block text-sm font-semibold text-slate-800"
                     >
                       Currently enrolled as a student?{' '}
                       <span className="font-normal text-slate-600">(optional)</span>
@@ -381,10 +381,10 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
               {step === 2 && (
                 <fieldset className="mt-4">
                   <legend className="sr-only">Category details</legend>
-                  <label htmlFor="profile-category" className="block text-sm font-semibold text-charcoal-800">
+                  <label htmlFor="profile-category" className="block text-sm font-semibold text-slate-800">
                     Social category, if applicable
                   </label>
-                  <p id="category-help" className="mt-1 text-xs text-charcoal-700/70">
+                  <p id="category-help" className="mt-1 text-xs text-slate-600">
                     This can be sensitive. Some schemes have category-specific requirements. You may skip
                     this; relevant results will say they need verification.
                   </p>
@@ -408,16 +408,16 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
               {step === 3 && (
                 <fieldset className="mt-4">
                   <legend className="sr-only">Income details</legend>
-                  <label htmlFor="profile-income" className="block text-sm font-semibold text-charcoal-800">
+                  <label htmlFor="profile-income" className="block text-sm font-semibold text-slate-800">
                     Approximate annual household income{' '}
                     <span className="font-normal text-slate-600">(₹, optional)</span>
                   </label>
-                  <p id="income-help" className="mt-1 text-xs text-charcoal-700/70">
+                  <p id="income-help" className="mt-1 text-xs text-slate-600">
                     Income limits are common in scheme rules. This is sensitive information; you can skip it
                     and check the requirements later.
                   </p>
                   <div className="mt-2 flex items-center gap-2">
-                    <span aria-hidden="true" className="text-sm font-semibold text-charcoal-700">
+                    <span aria-hidden="true" className="text-sm font-semibold text-slate-700">
                       ₹
                     </span>
                     <input
@@ -458,11 +458,11 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                 ref={headingRef}
                 tabIndex={-1}
                 id="review-heading"
-                className="text-lg font-bold text-charcoal-900"
+                className="text-lg font-bold text-slate-900"
               >
                 Review before checking matches
               </h2>
-              <p className="mt-1 text-sm text-charcoal-700/70">
+              <p className="mt-1 text-sm text-slate-700">
                 Check each answer. Use an Edit button to change it; unanswered details will remain unknown.
               </p>
               <div className="mt-4 space-y-3">
@@ -499,13 +499,13 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                     ],
                   },
                 ].map((section) => (
-                  <div key={section.title} className="rounded-xl border border-linen-300 bg-white p-4">
+                  <div key={section.title} className="rounded-xl border border-slate-200 bg-white p-4">
                     <div className="flex items-center justify-between gap-3">
-                      <h3 className="font-semibold text-charcoal-900">{section.title}</h3>
+                      <h3 className="font-semibold text-slate-900">{section.title}</h3>
                       <button
                         type="button"
                         onClick={() => setStep(section.index)}
-                        className="min-h-10 rounded-lg border border-charcoal-700 px-3 text-sm font-semibold text-charcoal-800 hover:bg-linen-100 focus:outline-none focus:ring-2 focus:ring-charcoal-800"
+                        className="btn-secondary min-h-10 px-3 py-1.5"
                       >
                         Edit {section.title.toLowerCase()}
                       </button>
@@ -514,14 +514,14 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                       {section.values.map(([label, value]) => (
                         <div key={String(label)}>
                           <dt className="text-xs text-slate-600">{label}</dt>
-                          <dd className="text-sm font-medium text-charcoal-900">{displayAnswer(value)}</dd>
+                          <dd className="text-sm font-medium text-slate-900">{displayAnswer(value)}</dd>
                         </div>
                       ))}
                     </dl>
                   </div>
                 ))}
               </div>
-              <p className="mt-4 rounded-lg bg-linen-100 p-3 text-xs text-charcoal-800">
+              <p className="mt-4 rounded-lg bg-slate-100 p-3 text-xs text-slate-800">
                 Only the answers shown above are saved to your anonymous session and used for eligibility
                 evaluation.
               </p>
@@ -533,12 +533,12 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
             </section>
           )}
 
-          <div className="mt-6 flex flex-col gap-3 border-t border-linen-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-6 flex flex-col gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <button
               type="button"
               onClick={goBack}
               disabled={step === 0 || submitting}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-linen-400 px-4 text-sm font-semibold text-charcoal-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn-secondary"
             >
               <ArrowLeft aria-hidden="true" className="h-4 w-4" />
               Back
@@ -551,7 +551,7 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                   event.preventDefault();
                   continueFlow();
                 }}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-charcoal-800 px-5 text-sm font-semibold text-white hover:bg-charcoal-700 focus:outline-none focus:ring-2 focus:ring-charcoal-800 focus:ring-offset-2"
+                className="btn-primary"
               >
                 Continue
                 <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -561,7 +561,7 @@ export default function Profile({ profile, saving, onUseDetails }: ProfileProps)
                 key="submit"
                 type="submit"
                 disabled={submitting}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-terracotta-500 px-5 text-sm font-semibold text-white hover:bg-terracotta-600 disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-terracotta-600 focus:ring-offset-2"
+                className="btn-primary disabled:cursor-wait"
               >
                 <CurrentIcon aria-hidden="true" className="h-4 w-4" />
                 {submitting ? 'Checking…' : 'Check possible matches'}

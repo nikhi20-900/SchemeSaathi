@@ -112,7 +112,6 @@ export type PageId =
   | 'assistant'
   | 'results'
   | 'documents'
-  | 'document-verify'
   | 'evidence';
 
 export interface NavigationState {

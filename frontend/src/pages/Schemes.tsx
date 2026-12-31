@@ -60,7 +60,7 @@ export default function Schemes({ onNavigate }: SchemesProps) {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
       <div>
-        <h1 className="text-2xl font-bold text-charcoal-900 mb-1">Find schemes</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-1">Find schemes</h1>
         {error && !usingExampleData && (
           <>
             <ErrorState
