@@ -4,11 +4,9 @@ on:
   pull_request:
     branches:
       - main
-      - fix/assigned-ui-ux-phases
   push:
     branches:
       - main
-      - feat/civic-portal-redesign
   workflow_dispatch:
 
 permissions:
