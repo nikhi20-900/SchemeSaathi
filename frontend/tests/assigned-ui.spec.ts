@@ -834,6 +834,8 @@ test('assistant prefills profile filters with override support and auto-scrolls 
   await page.getByLabel('Your question').fill('Third question');
   await page.getByRole('button', { name: 'Send question' }).click();
   await expect.poll(() => requests.length).toBe(3);
+  // Let the pending user message render before simulating a reader scrolling up.
+  await expect(page.locator('[role=log] article')).toHaveCount(5);
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
@@ -841,11 +843,19 @@ test('assistant prefills profile filters with override support and auto-scrolls 
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       }),
   );
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // Small layout/scroll-anchoring adjustments can occur even at the top.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(20);
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  const distanceFromBottom = await page.locator('[role=log]').evaluate(
+    (log) => log.getBoundingClientRect().bottom - window.innerHeight,
+  );
+  expect(distanceFromBottom).toBeGreaterThan(120);
   release();
   await expect(page.locator('[role=log] article')).toHaveCount(6);
   await page.waitForTimeout(150);
-  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50);
+  const scrollAfter = await page.evaluate(() => window.scrollY);
+  expect(scrollAfter).toBeLessThan(50);
+  expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(30);
 });
 
 test('landing search and topic selection update an already visited catalog', async ({ page }) => {
