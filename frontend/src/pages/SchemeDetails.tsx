@@ -1,115 +1,108 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { ArrowLeft, Building2, MapPin, Gift, FileText, ExternalLink } from 'lucide-react';
-import { EligibilityBadge } from '../components/EligibilityBadge';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import type { Scheme, PageId } from '../types';
-import { MOCK_SCHEMES } from '../services/api';
+import { fetchSchemeById } from '../services/api';
+import { ErrorState, LoadingState } from '../components/LoadingState';
+import { displayValue, safeSourceUrl } from '../utils/presentation';
 
-interface SchemeDetailsProps {
+interface Props {
   schemeId: string;
-  onNavigate: (page: PageId, data?: any) => void;
+  onNavigate: (page: PageId, data?: string) => void;
+  onCheckMatches: () => void;
+  onBack: () => void;
 }
 
-export default function SchemeDetails({ schemeId, onNavigate }: SchemeDetailsProps) {
-  const scheme = MOCK_SCHEMES.find(s => s.id === schemeId) || MOCK_SCHEMES[0];
+export default function SchemeDetails({ schemeId, onNavigate, onCheckMatches, onBack }: Props) {
+  const [scheme, setScheme] = useState<Scheme | null>(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setScheme(null);
+    setError('');
+    fetchSchemeById(schemeId)
+      .then((data) => {
+        if (data.id !== schemeId) throw new Error('The returned scheme does not match the selected scheme.');
+        if (active) setScheme(data);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load this scheme.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [schemeId, attempt]);
 
+  const sourceUrl = safeSourceUrl(scheme?.source_url);
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-        {/* Back */}
-        <button
-          onClick={() => onNavigate('schemes')}
-          className="flex items-center gap-1.5 text-sm text-charcoal-700/60 hover:text-charcoal-800 mb-6 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Schemes
-        </button>
-
-        {/* Header */}
-        <div className="civic-card rounded-xl p-6 mb-6">
-          <h1 className="text-xl font-bold text-charcoal-900 mb-3">{scheme.name}</h1>
-          <div className="flex flex-wrap items-center gap-3 mb-4">
-            <span className="flex items-center gap-1.5 text-xs text-charcoal-700/60 bg-linen-100 px-2.5 py-1 rounded-full">
-              <Building2 className="w-3 h-3" />
-              {scheme.department}
-            </span>
-            <span className="flex items-center gap-1.5 text-xs text-charcoal-700/60 bg-linen-100 px-2.5 py-1 rounded-full">
-              <MapPin className="w-3 h-3" />
-              {scheme.state}
-            </span>
-          </div>
-          <p className="text-sm text-charcoal-700/70 leading-relaxed">{scheme.description}</p>
-        </div>
-
-        {/* Benefits */}
-        <div className="civic-card rounded-xl p-5 mb-6">
-          <div className="flex items-center gap-2 mb-3">
-            <Gift className="w-4 h-4 text-sage-600" />
-            <h2 className="text-sm font-bold text-charcoal-900">Benefits</h2>
-          </div>
-          <p className="text-sm text-charcoal-700/70">{scheme.benefits}</p>
-        </div>
-
-        {/* Eligibility Rules */}
-        {scheme.eligibility_rules && scheme.eligibility_rules.length > 0 && (
-          <div className="civic-card rounded-xl p-5 mb-6">
-            <h2 className="text-sm font-bold text-charcoal-900 mb-4">Eligibility Criteria</h2>
-            <div className="space-y-3">
-              {scheme.eligibility_rules.map((rule, i) => (
-                <div key={i} className="flex items-center justify-between py-2 border-b border-linen-200 last:border-0">
-                  <div>
-                    <p className="text-sm font-medium text-charcoal-800">
-                      {rule.description || rule.field}
-                    </p>
-                    <p className="text-xs text-charcoal-700/50 mt-0.5">
-                      {rule.field} {rule.operator} {JSON.stringify(rule.value)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Required Documents */}
-        {scheme.required_documents && scheme.required_documents.length > 0 && (
-          <div className="civic-card rounded-xl p-5 mb-6">
-            <div className="flex items-center gap-2 mb-3">
-              <FileText className="w-4 h-4 text-saffron-500" />
-              <h2 className="text-sm font-bold text-charcoal-900">Required Documents</h2>
-            </div>
-            <ul className="space-y-2">
-              {scheme.required_documents.map((doc, i) => (
-                <li key={i} className="flex items-center gap-2 text-sm text-charcoal-700/70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-terracotta-400" />
-                  {doc}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Actions */}
-        <div className="flex gap-3">
-          <button
-            onClick={() => onNavigate('results')}
-            className="btn-primary"
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6">
+      <button onClick={onBack} className="btn-secondary mb-4">
+        <ArrowLeft aria-hidden="true" size={16} /> Back
+      </button>
+      {error ? (
+        <ErrorState message={error} onRetry={() => setAttempt((n) => n + 1)} />
+      ) : !scheme ? (
+        <LoadingState message="Loading selected scheme…" />
+      ) : (
+        <>
+          <h1 className="text-2xl font-bold break-words">{scheme.name}</h1>
+          <p className="text-sm text-slate-600 mt-1">
+            {scheme.department} · {scheme.state}
+          </p>
+          <p className="mt-4 text-slate-700">{scheme.description}</p>
+          <p
+            role="note"
+            className="my-4 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-950"
           >
-            Check My Eligibility
-          </button>
-          {scheme.source_url && (
-            <a
-              href={scheme.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-secondary"
-            >
-              Official Portal
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          )}
-        </div>
-      </motion.div>
+            Prototype catalog information, not an official decision. Confirm requirements with the scheme
+            authority.
+          </p>
+          <section className="civic-card rounded-xl p-5 my-4">
+            <h2 className="font-bold mb-2">Potential benefits</h2>
+            <p>{scheme.benefits || 'No benefit information provided.'}</p>
+          </section>
+          <section className="civic-card rounded-xl p-5 my-4">
+            <h2 className="font-bold mb-3">Requirements</h2>
+            {scheme.eligibility_rules?.length ? (
+              <dl className="divide-y divide-slate-200">
+                {scheme.eligibility_rules.map((rule, i) => (
+                  <div key={i} className="py-3 break-words">
+                    <dt className="font-semibold">{rule.description || rule.field.replace(/_/g, ' ')}</dt>
+                    <dd className="text-sm text-slate-700">
+                      {rule.operator} {displayValue(rule.value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p>No structured requirements available.</p>
+            )}
+            {scheme.required_documents?.length ? (
+              <>
+                <h3 className="font-semibold mt-4">Required documents</h3>
+                <ul className="list-disc pl-5">
+                  {scheme.required_documents.map((doc) => (
+                    <li key={doc}>{doc}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </section>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary" onClick={onCheckMatches}>
+              See possible matches
+            </button>
+            <button className="btn-secondary" onClick={() => onNavigate('evidence', scheme.id)}>
+              Review scheme sources
+            </button>
+            {sourceUrl && (
+              <a className="btn-secondary" href={sourceUrl} target="_blank" rel="noopener noreferrer">
+                Open source portal (new tab)
+              </a>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

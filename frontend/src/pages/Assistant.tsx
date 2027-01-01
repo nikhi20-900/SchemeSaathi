@@ -1,352 +1,369 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Send, Bot, User, Sparkles, Shield, ArrowRight, BookOpen, ExternalLink, HelpCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EvidenceCard } from '../components/EvidenceCard';
 import { queryAssistant } from '../services/api';
-import type { PageId, EvidenceSource, UserProfile } from '../types';
+import type {
+  AssistantLanguage,
+  AssistantOptions,
+  ConversationTurn,
+  EvidenceSource,
+  PageId,
+  UserProfile,
+} from '../types';
 
-interface AssistantProps {
-  onNavigate: (page: PageId, data?: any) => void;
+interface Props {
+  onNavigate: (page: PageId, data?: string) => void;
   userProfile: UserProfile;
 }
-
-interface Message {
-  id: string;
-  sender: 'user' | 'assistant';
-  text: string;
-  timestamp: string;
-  evidence?: EvidenceSource;
-  suggestedAction?: {
-    label: string;
-    page: PageId;
-    data?: any;
-  };
-  isFallback?: boolean;
+interface Message extends ConversationTurn {
+  id: number;
+  language?: AssistantLanguage;
+  sources?: EvidenceSource[];
+  disclaimer?: string;
+  fallback?: boolean;
+  responseMode?: 'generated' | 'retrieved_fallback' | 'unknown';
+  requestedLanguage?: AssistantLanguage;
+  disclaimerLanguage?: AssistantLanguage;
 }
 
+const LANGUAGE_NAMES: Record<AssistantLanguage, string> = { en: "English", hi: "Hindi", kn: "Kannada" };
+
 const SAMPLE_QUESTIONS = [
-  'Am I eligible for Karnataka Post-Matric OBC Scholarship?',
-  'What documents are needed for Karnataka SSP scholarships?',
-  'Can I apply for PMKVY skill certification at age 20?',
-  'What is the income limit for PMAY-G housing subsidy?',
+  'What documents are needed for scholarships?',
+  'Tell me about PMKVY.',
+  'How does PMAY-G work?',
 ];
-
-const PRE_TRAINED_RESPONSES: Record<string, {
-  text: string;
-  evidence: EvidenceSource;
-  action?: { label: string; page: PageId; data?: any };
-}> = {
-  'post-matric': {
-    text: `Based on official guidelines from the Department of Backward Classes and Minorities (Karnataka), the Post-Matric Scholarship is open to students enrolled in higher education (Undergraduate, Postgraduate, Diploma). 
-
-Key eligibility requirements:
-• Age between 17 and 35
-• Resident of Karnataka with valid Domicile Certificate
-• Belongs to OBC categories (2A, 2B, 3A, 3B, General-OBC)
-• Annual family income not exceeding ₹2,50,000 per annum
-• Enrolled as a full-time regular student
-
-Your current profile matches age, state, education, and category, but requires a verified Domicile Certificate.`,
-    evidence: {
-      title: 'Karnataka State Scholarship Portal (SSP) Post-Matric Guidelines 2024-25',
-      url: 'https://ssp.postmatric.karnataka.gov.in',
-      quote: 'Students belonging to Category 2A/2B/3A/3B whose parental annual income is less than or equal to ₹2,50,000 are eligible for fee reimbursement.',
-      scheme_id: 'KA-SCHOLARSHIP-001',
-    },
-    action: {
-      label: 'See possible matches',
-      page: 'results',
-    },
-  },
-  'pmkvy': {
-    text: `The Pradhan Mantri Kaushal Vikas Yojana (PMKVY 4.0) under the Ministry of Skill Development and Entrepreneurship provides industry-relevant skill training and certification.
-
-Key criteria:
-• Age between 15 and 45 years
-• Indian citizen with valid Aadhaar-linked identity
-• Free training + government assessment certification + direct monetary reward upon completion.`,
-    evidence: {
-      title: 'PMKVY 4.0 Operational Guidelines, Ministry of Skill Development & Entrepreneurship',
-      url: 'https://www.pmkvyofficial.org',
-      quote: 'Candidates of Indian nationality aged 15 to 45 years with valid Aadhaar identification are eligible for fee-waived short-term skill training.',
-      scheme_id: 'IN-PMKVY-001',
-    },
-    action: {
-      label: 'View PMKVY Scheme Details',
-      page: 'scheme-details',
-      data: 'IN-PMKVY-001',
-    },
-  },
-  'pmay': {
-    text: `Pradhan Mantri Awas Yojana – Gramin (PMAY-G) provides direct financial assistance for the construction of pucca houses to rural households without shelter or living in dilapidated houses.
-
-Key criteria:
-• Annual household income up to ₹3,00,000
-• Must reside in a declared rural area
-• Must not own a pucca house in any part of India
-• Financial assistance: ₹1,20,000 in plain areas / ₹1,30,000 in hilly/difficult areas.`,
-    evidence: {
-      title: 'PMAY-Gramin Framework for Implementation, Ministry of Rural Development',
-      url: 'https://pmayg.nic.in',
-      quote: 'Beneficiary selection is based on housing deprivation parameters identified in Socio-Economic and Caste Census (SECC).',
-      scheme_id: 'IN-PMAY-001',
-    },
-    action: {
-      label: 'Check possible matches',
-      page: 'results',
-    },
-  },
-  'default': {
-    text: `I can help explain scheme information, but my answers may be incomplete or out of date. Check the linked source and confirm current requirements with the official scheme authority.`,
-    evidence: {
-      title: 'How SchemeSaathi presents eligibility information',
-      url: 'https://github.com/nikhi20-900/SchemeSaathi',
-      quote: 'SchemeSaathi can help you understand possible matches. The relevant scheme authority makes the final decision.',
-    },
-    action: {
-      label: 'View All Available Schemes',
-      page: 'schemes',
-    },
-  },
+const DEMO_REPLIES: Record<AssistantLanguage, string> = {
+  en: 'Demo example: I can explain scheme requirements, but the live assistant is unavailable. Browse the catalog and confirm requirements with the scheme authority.',
+  hi: 'डेमो उदाहरण: लाइव सहायक उपलब्ध नहीं है। योजनाओं की जानकारी देखें और संबंधित विभाग से आवश्यकताओं की पुष्टि करें।',
+  kn: 'ಡೆಮೋ ಉದಾಹರಣೆ: ಲೈವ್ ಸಹಾಯಕ ಲಭ್ಯವಿಲ್ಲ. ಯೋಜನೆಗಳನ್ನು ನೋಡಿ ಮತ್ತು ಸಂಬಂಧಿತ ಇಲಾಖೆಯಿಂದ ಅಗತ್ಯಗಳನ್ನು ದೃಢೀಕರಿಸಿ.',
 };
 
-export default function Assistant({ onNavigate, userProfile }: AssistantProps) {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome',
-      sender: 'assistant',
-      text: `Hello${userProfile.name ? `, ${userProfile.name}` : ''}. Ask me about government schemes, eligibility requirements, or documents. I’ll include source information when it is available.`,
-      timestamp: 'Just now',
-      evidence: {
-        title: 'Gazette of India & Karnataka State Welfare Notifications',
-        url: 'https://karnataka.gov.in',
-        quote: 'Check current requirements with the official scheme authority before applying.',
-      },
-    },
-  ]);
+const DEFAULT_STATES = ['Karnataka', 'All India'];
+const DEFAULT_CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS', '2A', '2B', '3A', '3B'];
+
+export default function Assistant({ onNavigate, userProfile }: Props) {
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [language, setLanguage] = useState<AssistantLanguage>('en');
+  const [state, setState] = useState(() => userProfile.state || '');
+  const [category, setCategory] = useState(() => userProfile.category || '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState<{ query: string; options: AssistantOptions } | null>(null);
+  const busy = useRef(false);
+  const questionRef = useRef<HTMLInputElement>(null);
+  const logRef = useRef<HTMLElement>(null);
+  const lastMessageRef = useRef<HTMLElement>(null);
+  const stateEdited = useRef(false);
+  const categoryEdited = useRef(false);
+  const shouldAutoScroll = useRef(false);
+  const prevMessageCount = useRef(0);
+  const nextId = useRef(1);
 
-  const handleSend = async (queryText?: string) => {
-    const textToSend = queryText || input;
-    if (!textToSend.trim()) return;
+  const stateOptions = userProfile.state && !DEFAULT_STATES.includes(userProfile.state)
+    ? [userProfile.state, ...DEFAULT_STATES]
+    : DEFAULT_STATES;
+  const categoryOptions = userProfile.category && !DEFAULT_CATEGORIES.includes(userProfile.category)
+    ? [userProfile.category, ...DEFAULT_CATEGORIES]
+    : DEFAULT_CATEGORIES;
 
-    const userMsg: Message = {
-      id: Date.now().toString(),
-      sender: 'user',
-      text: textToSend,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  useEffect(() => {
+    if (!stateEdited.current) {
+      setState(userProfile.state || '');
+    }
+  }, [userProfile.state]);
+
+  useEffect(() => {
+    if (!categoryEdited.current) {
+      setCategory(userProfile.category || '');
+    }
+  }, [userProfile.category]);
+
+  const isNearBottom = () => {
+    const log = logRef.current;
+    if (!log) return true;
+    return log.getBoundingClientRect().bottom <= window.innerHeight + 120;
+  };
+
+  useEffect(() => {
+    if (messages.length > prevMessageCount.current && shouldAutoScroll.current) {
+      const target = lastMessageRef.current;
+      if (target && target.offsetParent !== null) {
+        const rect = target.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight || rect.top < 0) {
+          target.scrollIntoView({
+            behavior: 'auto',
+            block: rect.height > window.innerHeight * 0.7 ? 'start' : 'nearest',
+          });
+        }
+      }
+    }
+    prevMessageCount.current = messages.length;
+    shouldAutoScroll.current = false;
+  }, [messages.length]);
+
+  const send = async (query: string, previous?: { query: string; options: AssistantOptions }) => {
+    const text = query.trim();
+    if (busy.current || text.length < 2) return;
+    busy.current = true;
+    const options: AssistantOptions = previous?.options ?? {
+      language,
+      state: state || undefined,
+      category: category || undefined,
+      conversation_history: messages
+        .filter((m) => !m.fallback)
+        .slice(-12)
+        .map(({ role, content }) => ({ role, content })),
     };
-
-    setMessages(prev => [...prev, userMsg]);
-    setInput('');
-    setIsLoading(true);
-
+    // A retry button is removed during the request; move focus to a stable control.
+    if (previous) questionRef.current?.focus();
+    setError('');
+    setRetry(null);
+    setLoading(true);
+    if (!previous) {
+      shouldAutoScroll.current = isNearBottom();
+      setMessages((old) => [...old, { id: nextId.current++, role: 'user', content: text }]);
+      setInput('');
+    } else {
+      setMessages((old) => old.filter((m) => !m.fallback || m.id !== old[old.length - 1]?.id));
+    }
     try {
-      const data = await queryAssistant(textToSend);
-      let evidence: EvidenceSource | undefined;
-      let matchedSchemeId: string | undefined;
-
-      if (data.sources && data.sources.length > 0) {
-        const topSource = data.sources[0];
-        matchedSchemeId = topSource.scheme_id;
-        evidence = {
-          title: topSource.source_title || topSource.scheme_name,
-          url: topSource.source_url || 'https://www.india.gov.in',
-          quote: topSource.matched_snippet || `${topSource.scheme_name} (${topSource.department})`,
-          scheme_id: topSource.scheme_id,
-        };
-      }
-
-      const assistantMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        sender: 'assistant',
-        text: data.response,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        evidence,
-        suggestedAction: matchedSchemeId ? {
-          label: 'Evaluate Eligibility for this Scheme',
-          page: 'results',
-        } : undefined,
-      };
-
-      setMessages(prev => [...prev, assistantMsg]);
+      const data = await queryAssistant(text, options);
+      shouldAutoScroll.current = isNearBottom();
+      setMessages((old) => [
+        ...old,
+        {
+          id: nextId.current++,
+          role: 'assistant',
+          content: data.response,
+          responseMode: data.response_mode === 'generated' || data.response_mode === 'retrieved_fallback'
+            ? data.response_mode : 'unknown',
+          language: data.response_language && Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, data.response_language)
+            ? data.response_language : undefined,
+          requestedLanguage: options.language,
+          disclaimerLanguage: data.language,
+          sources: (data.sources || []).map((source) => ({
+            title: source.source_title || source.scheme_name,
+            url: source.source_url,
+            quote: source.matched_snippet || undefined,
+            scheme_id: source.scheme_id,
+            scheme_name: source.scheme_name,
+            section_title: source.section_title || undefined,
+          })),
+          disclaimer: data.disclaimer,
+        },
+      ]);
     } catch {
-      // Fallback to pre-trained response if backend is unreachable
-      const lower = textToSend.toLowerCase();
-      let match = PRE_TRAINED_RESPONSES.default;
-      if (lower.includes('post-matric') || lower.includes('scholarship') || lower.includes('obc') || lower.includes('ssp')) {
-        match = PRE_TRAINED_RESPONSES['post-matric'];
-      } else if (lower.includes('pmkvy') || lower.includes('skill') || lower.includes('kaushal')) {
-        match = PRE_TRAINED_RESPONSES.pmkvy;
-      } else if (lower.includes('pmay') || lower.includes('housing') || lower.includes('awas') || lower.includes('rural')) {
-        match = PRE_TRAINED_RESPONSES.pmay;
-      }
-
-      const assistantMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        sender: 'assistant',
-        text: match.text,
-        isFallback: true,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        evidence: match.evidence,
-        suggestedAction: match.action,
-      };
-
-      setMessages(prev => [...prev, assistantMsg]);
+      setError('The assistant service could not answer. Try the same question again.');
+      setRetry({ query: text, options });
+      shouldAutoScroll.current = isNearBottom();
+      setMessages((old) => [
+        ...old,
+        {
+          id: nextId.current++,
+          role: 'assistant',
+          content: DEMO_REPLIES[options.language],
+          language: options.language,
+          fallback: true,
+        },
+      ]);
     } finally {
-      setIsLoading(false);
+      busy.current = false;
+      setLoading(false);
     }
   };
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
-      {/* Header */}
-      <div className="mb-6">
-        <div className="flex items-center gap-2 mb-1">
-          <div className="w-8 h-8 rounded-lg bg-terracotta-100 flex items-center justify-center text-terracotta-600">
-            <Sparkles className="w-4 h-4" />
-          </div>
-          <h1 className="text-2xl font-bold text-charcoal-900">Ask a question</h1>
-        </div>
-        <p className="text-sm text-charcoal-700/70">
-          Ask about a scheme, its requirements, or the documents you may need. Answers can be incomplete, so check the linked source and confirm details with the scheme authority.
-        </p>
-
-        {/* Civic Safeguard Banner */}
-        <div className="mt-3 flex items-center gap-2 p-3 bg-sage-50 border border-sage-200 rounded-lg text-xs text-sage-700">
-          <Shield className="w-4 h-4 text-sage-600 flex-shrink-0" />
-          <span>
-            SchemeSaathi can help explain possible matches. The government department responsible for the scheme makes the final eligibility decision.
-          </span>
-        </div>
-      </div>
-
-      {/* Suggested Quick Prompts */}
-      <div className="mb-6">
-        <p className="section-label mb-2 flex items-center gap-1.5">
-          <HelpCircle className="w-3.5 h-3.5" /> Questions to get you started
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {SAMPLE_QUESTIONS.map((q, idx) => (
-            <button
-              key={idx}
-              onClick={() => handleSend(q)}
-              className="text-xs bg-white border border-linen-300 hover:border-terracotta-500/50 hover:bg-terracotta-100/30 text-charcoal-800 px-3 py-1.5 rounded-full transition-all text-left"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Chat Messages */}
-      <div className="civic-card rounded-2xl p-4 sm:p-6 mb-4 min-h-[420px] max-h-[560px] overflow-y-auto space-y-4">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex items-start gap-3 ${msg.sender === 'user' ? 'flex-row-reverse' : ''}`}
+      <h1 className="text-2xl font-bold">Ask about schemes</h1>
+      <p className="mt-2 text-slate-700 text-sm">
+        Ask about requirements or documents. Confirm answers with the scheme authority. Do not include
+        identification numbers or private document contents in your questions.
+      </p>
+      <div className="civic-card rounded-xl p-4 mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+        <label className="text-sm font-semibold min-w-0 break-words">
+          Answer language
+          <select
+            className="select-field mt-1"
+            disabled={loading}
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as AssistantLanguage)}
           >
-            {/* Avatar */}
-            <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold ${
-                msg.sender === 'user'
-                  ? 'bg-charcoal-800 text-white'
-                  : 'bg-terracotta-500 text-white'
-              }`}
-            >
-              {msg.sender === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
-            </div>
-
-            {/* Bubble Content */}
-            <div className={`max-w-[85%] sm:max-w-[75%] space-y-2`}>
-              {msg.isFallback && (
-                <p className="text-xs font-semibold text-amber-800" role="status">
-                  Example response — the assistant service is unavailable.
-                </p>
-              )}
-              <div
-                className={`p-4 rounded-2xl text-sm leading-relaxed ${
-                  msg.sender === 'user'
-                    ? 'bg-charcoal-800 text-white rounded-tr-none'
-                    : 'bg-linen-100 border border-linen-300 text-charcoal-900 rounded-tl-none'
-                }`}
-              >
-                <div className="whitespace-pre-line">{msg.text}</div>
-                <div
-                  className={`text-[10px] mt-2 ${
-                    msg.sender === 'user' ? 'text-white/50 text-right' : 'text-charcoal-700/40'
-                  }`}
-                >
-                  {msg.timestamp}
-                </div>
-              </div>
-
-              {/* Source Evidence Attached to Assistant Response */}
-              {msg.evidence && (
-                <div className="pt-1">
-                  <EvidenceCard evidence={msg.evidence} />
-                </div>
-              )}
-
-              {/* Action Button */}
-              {msg.suggestedAction && (
-                <div className="pt-1">
-                  <button
-                    onClick={() => onNavigate(msg.suggestedAction!.page, msg.suggestedAction!.data)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-terracotta-500 text-white hover:bg-terracotta-600 transition-colors shadow-sm"
-                  >
-                    <span>{msg.suggestedAction.label}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-
-        {/* Loading Indicator */}
-        {isLoading && (
-          <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-full bg-terracotta-500 text-white flex items-center justify-center flex-shrink-0">
-              <Bot className="w-4 h-4" />
-            </div>
-            <div className="p-4 rounded-2xl bg-linen-100 border border-linen-300 rounded-tl-none flex items-center gap-2">
-              <span className="text-xs text-charcoal-700/60 font-medium">Retrieving official gazette evidence</span>
-              <div className="flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-terracotta-500 typing-dot" />
-                <span className="w-1.5 h-1.5 rounded-full bg-terracotta-500 typing-dot" />
-                <span className="w-1.5 h-1.5 rounded-full bg-terracotta-500 typing-dot" />
-              </div>
-            </div>
-          </div>
-        )}
+            <option value="en">English</option>
+            <option value="hi" lang="hi">
+              हिन्दी (Hindi)
+            </option>
+            <option value="kn" lang="kn">
+              ಕನ್ನಡ (Kannada)
+            </option>
+          </select>
+        </label>
+        <label className="text-sm font-semibold min-w-0 break-words">
+          State filter
+          <select
+            className="select-field mt-1"
+            disabled={loading}
+            value={state}
+            onChange={(e) => {
+              stateEdited.current = true;
+              setState(e.target.value);
+            }}
+          >
+            <option value="">All states</option>
+            {stateOptions.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-semibold min-w-0 break-words">
+          Category preference
+          <select
+            className="select-field mt-1"
+            disabled={loading}
+            value={category}
+            onChange={(e) => {
+              categoryEdited.current = true;
+              setCategory(e.target.value);
+            }}
+          >
+            <option value="">Any category</option>
+            {categoryOptions.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
       </div>
-
-      {/* Input Form */}
+      <div className="flex flex-wrap gap-2 my-4">
+        {SAMPLE_QUESTIONS.map((q) => (
+          <button key={q} className="btn-secondary text-left" aria-disabled={loading} onClick={() => send(q)}>
+            {q}
+          </button>
+        ))}
+      </div>
+      <section
+        ref={logRef}
+        role="log"
+        aria-label="Conversation"
+        aria-live="polite"
+        aria-relevant="additions text"
+        className="civic-card rounded-xl p-4 space-y-4 min-h-32"
+      >
+        {messages.length === 0 && (
+          <p className="text-sm text-slate-600">
+            Start a conversation using one of the questions above or write your own.
+          </p>
+        )}
+        {messages.map((message, index) => (
+          <article
+            key={message.id}
+            ref={index === messages.length - 1 ? lastMessageRef : undefined}
+            className={`rounded-lg p-4 break-words ${message.role === 'user' ? 'bg-blue-50 ml-auto max-w-[95%] sm:max-w-[85%]' : 'bg-slate-50'}`}
+          >
+            <h2 className="font-semibold text-sm mb-2">
+              {message.role === 'user'
+                ? 'You'
+                : message.fallback
+                  ? 'Demo example — not a live answer'
+                  : message.responseMode === 'retrieved_fallback'
+                    ? 'Retrieved source summary — AI unavailable'
+                    : message.responseMode === 'generated' ? 'Assistant' : 'Answer — generation mode unconfirmed'}
+            </h2>
+            {message.responseMode === 'retrieved_fallback' && (
+              <p className="text-sm text-amber-900 mb-2">This is a template summary of retrieved information, not a generated AI answer.</p>
+            )}
+            {message.requestedLanguage && message.language && message.requestedLanguage !== message.language && (
+              <p className="text-sm text-amber-900 mb-2">
+                Requested {LANGUAGE_NAMES[message.requestedLanguage]}; answer {message.responseMode === 'generated' ? 'appears to be' : 'is'} in {LANGUAGE_NAMES[message.language]}.
+              </p>
+            )}
+            {message.responseMode === 'unknown' && (
+              <p className="text-sm text-amber-900 mb-2">The server did not identify how this answer was produced. Confirm its information with the scheme authority.</p>
+            )}
+            {message.role === 'assistant' && !message.language && (
+              <p className="text-sm text-slate-700 mb-2">Answer language could not be confirmed.</p>
+            )}
+            <p lang={message.language} className="whitespace-pre-wrap">
+              {message.content}
+            </p>
+            {message.disclaimer && <p lang={message.disclaimerLanguage} className="mt-3 text-sm text-slate-700">{message.disclaimer}</p>}
+            {message.role === 'assistant' &&
+              !message.fallback &&
+              (message.sources?.length ? (
+                <div className="mt-3 space-y-2">
+                  <h3 className="font-semibold text-sm">Sources returned by the assistant</h3>
+                  {message.sources.map((source, i) => (
+                    <div key={i}>
+                      <EvidenceCard evidence={source} />
+                      {source.scheme_id && (
+                        <button
+                          className="btn-secondary mt-1"
+                          onClick={() => onNavigate('scheme-details', source.scheme_id)}
+                        >
+                          View {source.scheme_name || 'scheme'} details
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-amber-900 mt-3">
+                  No sources were returned. Do not rely on this answer without independent confirmation.
+                </p>
+              ))}
+            {message.fallback && (
+              <button className="btn-secondary mt-2" onClick={() => onNavigate('schemes')}>
+                Browse schemes
+              </button>
+            )}
+          </article>
+        ))}
+      </section>
+      <p role="status" className="text-sm mt-2">
+        {loading ? 'Waiting for the assistant and available sources…' : ''}
+      </p>
+      {error && (
+        <div role="alert" className="my-3 text-red-800 text-sm">
+          {error}{' '}
+          {retry && (
+            <button
+              className="btn-secondary mt-2"
+              disabled={loading}
+              onClick={() => send(retry.query, retry)}
+            >
+              Retry question
+            </button>
+          )}
+        </div>
+      )}
       <form
+        className="mt-4"
         onSubmit={(e) => {
           e.preventDefault();
-          handleSend();
+          send(input);
         }}
-        className="flex items-center gap-2"
       >
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask a question about any scheme, income limit, or required certificate..."
-          className="input-field text-sm"
-          disabled={isLoading}
-        />
-        <button
-          type="submit"
-          disabled={!input.trim() || isLoading}
-          className="btn-primary py-2.5 px-5 disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
-        >
-          <Send className="w-4 h-4" />
-          <span className="hidden sm:inline">Ask AI</span>
-        </button>
+        <label htmlFor="question" className="block font-semibold text-sm mb-1">
+          Your question
+        </label>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            id="question"
+            ref={questionRef}
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask a question…"
+            className="input-field min-w-0"
+            readOnly={loading}
+          />
+          <button
+            className="btn-primary shrink-0"
+            type="submit"
+            aria-disabled={loading || input.trim().length < 2}
+          >
+            Send question
+          </button>
+        </div>
       </form>
     </div>
   );

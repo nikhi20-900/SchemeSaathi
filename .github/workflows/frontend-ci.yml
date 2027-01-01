@@ -15,7 +15,7 @@ permissions:
 jobs:
   build:
     name: Typecheck and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -35,3 +35,9 @@ jobs:
 
       - name: Typecheck and build
         run: npm run build
+
+      - name: Install Chromium, Firefox and WebKit for browser tests
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run frontend browser regressions
+        run: npm run test:e2e

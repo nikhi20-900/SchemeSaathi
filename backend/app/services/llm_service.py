@@ -9,12 +9,15 @@ Supports conversation history for follow-up questions.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+import re
+from dataclasses import dataclass
+from typing import Any, Dict, List, Literal, Optional
 
 from app.core.config import settings
 from app.rag.language import (
     get_disclaimer,
-    get_language_config,
+    detect_language,
+    is_language_supported,
     get_llm_language_instruction,
     get_no_results_message,
 )
@@ -33,6 +36,13 @@ CRITICAL OPERATIONAL RULES & CONSTRAINTS:
 5. MULTILINGUAL SUPPORT: Respond in the requested language (English, Hindi, or Kannada) with natural, respectful phrasing.
 6. FOLLOW-UP AWARENESS: When conversation history is provided, use it to understand the user's ongoing inquiry context and provide coherent follow-up answers.
 """
+
+
+@dataclass(frozen=True)
+class ExplanationResult:
+    text: str
+    mode: Literal["generated", "retrieved_fallback"]
+    language: str
 
 
 class LLMService:
@@ -134,7 +144,7 @@ INSTRUCTIONS FOR YOUR RESPONSE:
                 }
 
         lines = [
-            f'Here is verified government scheme information matching your inquiry: **"{query}"**\n'
+            "Retrieved scheme information (template summary, not an AI-generated answer):\n"
         ]
 
         for i, (sid, info) in enumerate(seen_schemes.items(), 1):
@@ -156,9 +166,9 @@ INSTRUCTIONS FOR YOUR RESPONSE:
         language: str = "en",
         conversation_history: Optional[List[Dict[str, str]]] = None,
         **kwargs: Any,
-    ) -> str:
+    ) -> ExplanationResult:
         """
-        Generate a grounded scheme explanation using Gemini API,
+        Generate a grounded scheme explanation with response provenance,
         or fall back gracefully to template synthesis if unavailable.
 
         Args:
@@ -167,11 +177,25 @@ INSTRUCTIONS FOR YOUR RESPONSE:
             language: Response language code (en, hi, kn).
             conversation_history: Optional list of prior conversation turns.
         """
+        language = language.lower().strip() if language else "en"
+        if not is_language_supported(language):
+            language = "en"
+
+        def fallback() -> ExplanationResult:
+            # No-results messages are localized; retrieved templates retain English
+            # source content and headings rather than claiming a translation.
+            actual_language = "en" if context_chunks else language
+            return ExplanationResult(
+                text=cls._fallback_generate(query, context_chunks, language=actual_language),
+                mode="retrieved_fallback",
+                language=actual_language,
+            )
+
         api_key = settings.GEMINI_API_KEY.strip() if settings.GEMINI_API_KEY else ""
 
         if not api_key:
             logger.info("No GEMINI_API_KEY found; using structured fallback explanation.")
-            return cls._fallback_generate(query, context_chunks, language=language)
+            return fallback()
 
         try:
             from google import genai
@@ -197,13 +221,13 @@ INSTRUCTIONS FOR YOUR RESPONSE:
                 config=config,
             )
 
-            if response and response.text:
-                return response.text.strip()
-            else:
-                return cls._fallback_generate(query, context_chunks, language=language)
+            if response and response.text and response.text.strip():
+                text = response.text.strip()
+                # Detect the main script, without treating Latin URL text as prose.
+                detected = detect_language(re.sub(r"https?://\S+", "", text))
+                return ExplanationResult(text=text, mode="generated", language=detected)
+            return fallback()
 
-        except Exception as e:
-            logger.warning(
-                f"Gemini LLM generation failed ({e}); falling back to grounded template synthesis."
-            )
-            return cls._fallback_generate(query, context_chunks, language=language)
+        except Exception:
+            logger.warning("Gemini LLM generation failed; falling back to grounded template synthesis.")
+            return fallback()
