@@ -93,13 +93,10 @@ export default function Assistant({ onNavigate, userProfile, language, setLangua
     if (messages.length > prevMessageCount.current && shouldAutoScroll.current) {
       const target = lastMessageRef.current;
       if (target && target.offsetParent !== null) {
-        const reduced =
-          document.documentElement.dataset.motion === 'reduce' ||
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const rect = target.getBoundingClientRect();
         if (rect.bottom > window.innerHeight || rect.top < 0) {
           target.scrollIntoView({
-            behavior: reduced ? 'auto' : 'smooth',
+            behavior: 'auto',
             block: rect.height > window.innerHeight * 0.7 ? 'start' : 'nearest',
           });
         }

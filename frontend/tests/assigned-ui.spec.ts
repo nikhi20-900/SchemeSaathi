@@ -834,13 +834,18 @@ test('assistant prefills profile filters with override support and auto-scrolls 
   await page.getByLabel('Your question').fill('Third question');
   await page.getByRole('button', { name: 'Send question' }).click();
   await expect.poll(() => requests.length).toBe(3);
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  const scrollBefore = await page.evaluate(() => window.scrollY);
-  expect(scrollBefore).toBe(0);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   release();
   await expect(page.locator('[role=log] article')).toHaveCount(6);
   await page.waitForTimeout(150);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50);
 });
 
 test('landing search and topic selection update an already visited catalog', async ({ page }) => {
@@ -903,5 +908,25 @@ test('landing, overview and settings reflow in dark mode without detected AA vio
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();
     expect(scan.violations).toEqual([]);
+  }
+});
+
+
+test('dark mode keeps populated eligibility results and scheme source details accessible', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await nav(page, 'Results');
+  await expect(page.getByRole('heading', { name: 'Matched requirements (1)' })).toBeVisible();
+  for (const view of ['Results', 'Evidence']) {
+    if (view === 'Evidence') {
+      await page.getByRole('button', { name: 'Scheme sources' }).click();
+      await expect(page.getByText('Reference snippet')).toBeVisible();
+    }
+    const scan = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(scan.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })), view).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   }
 });

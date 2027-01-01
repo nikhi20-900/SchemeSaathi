@@ -121,6 +121,7 @@ export function Navbar({
   useEffect(() => {
     if (!search) return;
     let active = true;
+    setItems([]);
     setPhase('Loading schemes…');
     fetchSchemes()
       .then((r) => {
