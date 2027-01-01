@@ -11,6 +11,8 @@ import type {
 } from '../types';
 
 interface Props {
+  language: AssistantLanguage;
+  setLanguage: (l: AssistantLanguage) => void;
   onNavigate: (page: PageId, data?: string) => void;
   userProfile: UserProfile;
 }
@@ -25,7 +27,7 @@ interface Message extends ConversationTurn {
   disclaimerLanguage?: AssistantLanguage;
 }
 
-const LANGUAGE_NAMES: Record<AssistantLanguage, string> = { en: "English", hi: "Hindi", kn: "Kannada" };
+const LANGUAGE_NAMES: Record<AssistantLanguage, string> = { en: 'English', hi: 'Hindi', kn: 'Kannada' };
 
 const SAMPLE_QUESTIONS = [
   'What documents are needed for scholarships?',
@@ -41,10 +43,10 @@ const DEMO_REPLIES: Record<AssistantLanguage, string> = {
 const DEFAULT_STATES = ['Karnataka', 'All India'];
 const DEFAULT_CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS', '2A', '2B', '3A', '3B'];
 
-export default function Assistant({ onNavigate, userProfile }: Props) {
+export default function Assistant({ onNavigate, userProfile, language, setLanguage }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
-  const [language, setLanguage] = useState<AssistantLanguage>('en');
+  const [copy, setCopy] = useState<{ id: number; msg: string } | null>(null);
   const [state, setState] = useState(() => userProfile.state || '');
   const [category, setCategory] = useState(() => userProfile.category || '');
   const [loading, setLoading] = useState(false);
@@ -60,12 +62,14 @@ export default function Assistant({ onNavigate, userProfile }: Props) {
   const prevMessageCount = useRef(0);
   const nextId = useRef(1);
 
-  const stateOptions = userProfile.state && !DEFAULT_STATES.includes(userProfile.state)
-    ? [userProfile.state, ...DEFAULT_STATES]
-    : DEFAULT_STATES;
-  const categoryOptions = userProfile.category && !DEFAULT_CATEGORIES.includes(userProfile.category)
-    ? [userProfile.category, ...DEFAULT_CATEGORIES]
-    : DEFAULT_CATEGORIES;
+  const stateOptions =
+    userProfile.state && !DEFAULT_STATES.includes(userProfile.state)
+      ? [userProfile.state, ...DEFAULT_STATES]
+      : DEFAULT_STATES;
+  const categoryOptions =
+    userProfile.category && !DEFAULT_CATEGORIES.includes(userProfile.category)
+      ? [userProfile.category, ...DEFAULT_CATEGORIES]
+      : DEFAULT_CATEGORIES;
 
   useEffect(() => {
     if (!stateEdited.current) {
@@ -136,10 +140,15 @@ export default function Assistant({ onNavigate, userProfile }: Props) {
           id: nextId.current++,
           role: 'assistant',
           content: data.response,
-          responseMode: data.response_mode === 'generated' || data.response_mode === 'retrieved_fallback'
-            ? data.response_mode : 'unknown',
-          language: data.response_language && Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, data.response_language)
-            ? data.response_language : undefined,
+          responseMode:
+            data.response_mode === 'generated' || data.response_mode === 'retrieved_fallback'
+              ? data.response_mode
+              : 'unknown',
+          language:
+            data.response_language &&
+            Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, data.response_language)
+              ? data.response_language
+              : undefined,
           requestedLanguage: options.language,
           disclaimerLanguage: data.language,
           sources: (data.sources || []).map((source) => ({
@@ -211,7 +220,9 @@ export default function Assistant({ onNavigate, userProfile }: Props) {
           >
             <option value="">All states</option>
             {stateOptions.map((option) => (
-              <option key={option} value={option}>{option}</option>
+              <option key={option} value={option}>
+                {option}
+              </option>
             ))}
           </select>
         </label>
@@ -228,7 +239,9 @@ export default function Assistant({ onNavigate, userProfile }: Props) {
           >
             <option value="">Any category</option>
             {categoryOptions.map((c) => (
-              <option key={c} value={c}>{c}</option>
+              <option key={c} value={c}>
+                {c}
+              </option>
             ))}
           </select>
         </label>
@@ -266,18 +279,29 @@ export default function Assistant({ onNavigate, userProfile }: Props) {
                   ? 'Demo example — not a live answer'
                   : message.responseMode === 'retrieved_fallback'
                     ? 'Retrieved source summary — AI unavailable'
-                    : message.responseMode === 'generated' ? 'Assistant' : 'Answer — generation mode unconfirmed'}
+                    : message.responseMode === 'generated'
+                      ? 'Assistant'
+                      : 'Answer — generation mode unconfirmed'}
             </h2>
             {message.responseMode === 'retrieved_fallback' && (
-              <p className="text-sm text-amber-900 mb-2">This is a template summary of retrieved information, not a generated AI answer.</p>
-            )}
-            {message.requestedLanguage && message.language && message.requestedLanguage !== message.language && (
               <p className="text-sm text-amber-900 mb-2">
-                Requested {LANGUAGE_NAMES[message.requestedLanguage]}; answer {message.responseMode === 'generated' ? 'appears to be' : 'is'} in {LANGUAGE_NAMES[message.language]}.
+                This is a template summary of retrieved information, not a generated AI answer.
               </p>
             )}
+            {message.requestedLanguage &&
+              message.language &&
+              message.requestedLanguage !== message.language && (
+                <p className="text-sm text-amber-900 mb-2">
+                  Requested {LANGUAGE_NAMES[message.requestedLanguage]}; answer{' '}
+                  {message.responseMode === 'generated' ? 'appears to be' : 'is'} in{' '}
+                  {LANGUAGE_NAMES[message.language]}.
+                </p>
+              )}
             {message.responseMode === 'unknown' && (
-              <p className="text-sm text-amber-900 mb-2">The server did not identify how this answer was produced. Confirm its information with the scheme authority.</p>
+              <p className="text-sm text-amber-900 mb-2">
+                The server did not identify how this answer was produced. Confirm its information with the
+                scheme authority.
+              </p>
             )}
             {message.role === 'assistant' && !message.language && (
               <p className="text-sm text-slate-700 mb-2">Answer language could not be confirmed.</p>
@@ -285,12 +309,36 @@ export default function Assistant({ onNavigate, userProfile }: Props) {
             <p lang={message.language} className="whitespace-pre-wrap">
               {message.content}
             </p>
-            {message.disclaimer && <p lang={message.disclaimerLanguage} className="mt-3 text-sm text-slate-700">{message.disclaimer}</p>}
+            {message.role === 'assistant' && (
+              <div className="actions">
+                <button
+                  className="text-link"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(message.content);
+                      setCopy({ id: message.id, msg: 'Copied' });
+                    } catch {
+                      setCopy({ id: message.id, msg: 'Select the text to copy it manually.' });
+                    }
+                  }}
+                >
+                  Copy answer
+                </button>
+                <span role="status">{copy?.id === message.id ? copy.msg : ''}</span>
+              </div>
+            )}
+            {message.disclaimer && (
+              <p lang={message.disclaimerLanguage} className="mt-3 text-sm text-slate-700">
+                {message.disclaimer}
+              </p>
+            )}
             {message.role === 'assistant' &&
               !message.fallback &&
               (message.sources?.length ? (
-                <div className="mt-3 space-y-2">
-                  <h3 className="font-semibold text-sm">Sources returned by the assistant</h3>
+                <details open className="mt-3 space-y-2">
+                  <summary className="cursor-pointer font-semibold text-sm">
+                    Sources returned by the assistant
+                  </summary>
                   {message.sources.map((source, i) => (
                     <div key={i}>
                       <EvidenceCard evidence={source} />
@@ -304,7 +352,7 @@ export default function Assistant({ onNavigate, userProfile }: Props) {
                       )}
                     </div>
                   ))}
-                </div>
+                </details>
               ) : (
                 <p className="text-sm text-amber-900 mt-3">
                   No sources were returned. Do not rely on this answer without independent confirmation.

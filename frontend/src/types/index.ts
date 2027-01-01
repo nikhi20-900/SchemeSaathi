@@ -106,6 +106,16 @@ export interface EvidenceSource {
 
 export type PageId =
   | 'home'
+  | 'overview'
+  | 'settings'
+  | 'help'
+  | 'signin'
+  | 'signup'
+  | 'forgot'
+  | 'verify'
+  | 'reset'
+  | 'welcome'
+
   | 'profile'
   | 'schemes'
   | 'scheme-details'

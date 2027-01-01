@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { LoadingState, ErrorState } from './components/LoadingState';
-import Home from './pages/Home';
+import Home, { type Filter } from './pages/Home';
+import Workspace, { titles, type Theme } from './pages/Workspace';
+import type { AssistantLanguage } from './types';
 import Profile from './pages/Profile';
 import Schemes from './pages/Schemes';
 import SchemeDetails from './pages/SchemeDetails';
@@ -14,6 +16,25 @@ import { checkEligibility, fetchProfile, saveProfile, subscribeSessionInvalidati
 import { locationToHash, parseHashLocation, type AppLocation } from './utils/routing';
 import type { PageId, UserProfile, SchemeEligibilityResult } from './types';
 
+function usePreference<T extends string>(key: string, allowed: readonly T[], fallback: T) {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const v = localStorage.getItem(key) as T;
+      return allowed.includes(v) ? v : fallback;
+    } catch {
+      return fallback;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* Session-only preference */
+    }
+  }, [key, value]);
+  return [value, setValue] as const;
+}
+
 function hasSavedProfileDetails(profile: UserProfile): boolean {
   return Object.entries(profile).some(
     ([key, value]) => key !== 'id' && value !== null && value !== undefined && value !== '',
@@ -21,6 +42,7 @@ function hasSavedProfileDetails(profile: UserProfile): boolean {
 }
 
 const PAGE_TITLES: Record<string, string> = {
+  ...titles,
   home: 'Home',
   schemes: 'Find schemes',
   profile: 'My details',
@@ -32,7 +54,9 @@ const PAGE_TITLES: Record<string, string> = {
 };
 export const App: React.FC = () => {
   const [location, setLocation] = useState<AppLocation>(() => parseHashLocation(window.location.hash));
-  const [hasVisitedSchemes, setHasVisitedSchemes] = useState(() => parseHashLocation(window.location.hash).page === 'schemes');
+  const [hasVisitedSchemes, setHasVisitedSchemes] = useState(
+    () => parseHashLocation(window.location.hash).page === 'schemes',
+  );
   const [backStack, setBackStack] = useState<AppLocation[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile>({});
   const [profileLoading, setProfileLoading] = useState(true);
@@ -55,6 +79,28 @@ export const App: React.FC = () => {
   const profileSavePending = useRef(false);
   const sessionSequence = useRef(0);
   const activeTab = location.page;
+  const [theme, setTheme] = usePreference<Theme>('ss-theme', ['light', 'dark', 'system'], 'system');
+  const [rail, setRail] = usePreference('ss-sidebar', ['open', 'closed'] as const, 'open');
+  const [motion, setMotion] = usePreference('ss-motion', ['system', 'reduce'] as const, 'system');
+  const [language, change] = usePreference<AssistantLanguage>('ss-language', ['en', 'hi', 'kn'], 'en');
+  const [filterRequest, setFilterRequest] = useState<Filter>({ query: '', topic: '' });
+  const [docStatus, setDocStatus] = useState('No current review');
+  useEffect(() => {
+    setDocStatus('No current review');
+  }, [documentRevision]);
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      document.documentElement.dataset.theme =
+        theme === 'system' ? (query.matches ? 'dark' : 'light') : theme;
+    };
+    apply();
+    query.addEventListener('change', apply);
+    return () => query.removeEventListener('change', apply);
+  }, [theme]);
+  useEffect(() => {
+    document.documentElement.dataset.motion = motion;
+  }, [motion]);
   locationRef.current = location;
 
   useEffect(() => {
@@ -77,10 +123,7 @@ export const App: React.FC = () => {
 
     const handleHashChange = () => {
       const nextLoc = parseHashLocation(window.location.hash);
-      if (
-        nextLoc.page !== locationRef.current.page ||
-        nextLoc.schemeId !== locationRef.current.schemeId
-      ) {
+      if (nextLoc.page !== locationRef.current.page || nextLoc.schemeId !== locationRef.current.schemeId) {
         ++navigationSequence.current;
         setBackStack([]);
         setLocation(nextLoc);
@@ -95,22 +138,26 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  useEffect(() => subscribeSessionInvalidation(() => {
-    ++sessionSequence.current;
-    ++evaluationSequence.current;
-    setSessionRevision(n => n + 1);
-    setDocumentRevision(n => n + 1);
-    setSessionNotice(true);
-    setUserProfile({});
-    setEvaluated(false);
-    setEvaluationResults([]);
-    setEvaluationError(null);
-    setIsEvaluating(false);
-    setFilter('ALL');
-    // Require an explicit reload/review rather than a retry loop if cookies are blocked.
-    setProfileLoading(false);
-    setProfileError(true);
-  }), []);
+  useEffect(
+    () =>
+      subscribeSessionInvalidation(() => {
+        ++sessionSequence.current;
+        ++evaluationSequence.current;
+        setSessionRevision((n) => n + 1);
+        setDocumentRevision((n) => n + 1);
+        setSessionNotice(true);
+        setUserProfile({});
+        setEvaluated(false);
+        setEvaluationResults([]);
+        setEvaluationError(null);
+        setIsEvaluating(false);
+        setFilter('ALL');
+        // Require an explicit reload/review rather than a retry loop if cookies are blocked.
+        setProfileLoading(false);
+        setProfileError(true);
+      }),
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -212,7 +259,7 @@ export const App: React.FC = () => {
       if (session !== sessionSequence.current) return;
       setUserProfile(saved);
       // Do not render a comparison against details that have since been saved.
-      setDocumentRevision(n => n + 1);
+      setDocumentRevision((n) => n + 1);
       setFilter('ALL');
       if (navigation === navigationSequence.current) navigate('results');
       // Results can finish in the background without stealing navigation/focus.
@@ -223,7 +270,10 @@ export const App: React.FC = () => {
     }
   };
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div
+      className={`portal ${activeTab === 'home' ? 'public' : 'inside'} ${rail === 'closed' ? 'compact' : ''}`}
+      data-page={activeTab}
+    >
       <a
         href="#main"
         onClick={(event) => {
@@ -236,32 +286,29 @@ export const App: React.FC = () => {
       </a>
       <Navbar
         activeTab={activeTab}
-        onSelectTab={(page) => {
+        title={PAGE_TITLES[activeTab]}
+        language={language}
+        change={change}
+        collapsed={rail === 'closed'}
+        toggle={() => setRail(rail === 'open' ? 'closed' : 'open')}
+        onSelectTab={(page, id) => {
+          if (id) {
+            navigate(page, id);
+            return;
+          }
           ++navigationSequence.current;
           if (page === location.page && !location.schemeId) return;
-          const nextLoc: AppLocation = { page };
-          const nextDepth = (typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0) + 1;
-          window.history.pushState({ depth: nextDepth, backStack: [] }, '', locationToHash(nextLoc));
+          window.history.pushState({ depth: 0, backStack: [] }, '', locationToHash({ page }));
           setBackStack([]);
-          setLocation(nextLoc);
+          setLocation({ page });
         }}
       />
-      <p className="bg-amber-50 border-b border-amber-200 p-3 text-sm text-amber-950" role="note">
-        <strong>Demo build.</strong> Catalog rules and examples are not verified current requirements. Confirm
-        details with the scheme authority.
-      </p>
-      <main
-        id="main"
-        ref={mainRef}
-        tabIndex={-1}
-        aria-label={PAGE_TITLES[activeTab]}
-        className="flex-1 max-w-6xl w-full min-w-0 mx-auto py-4"
-      >
+      <main id="main" ref={mainRef} tabIndex={-1} aria-label={PAGE_TITLES[activeTab]} className="page-body">
         <div role="status" aria-atomic="true">
           {sessionNotice && (
             <p className="mx-4 my-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
-              Your session changed. Previous in-memory results and document reviews have been cleared.
-              Review your saved details before checking again.
+              Your session changed. Previous in-memory results and document reviews have been cleared. Review
+              your saved details before checking again.
             </p>
           )}
         </div>
@@ -272,7 +319,38 @@ export const App: React.FC = () => {
             </button>
           </div>
         )}
-        {activeTab === 'home' && <Home onNavigate={navigate} />}
+        {activeTab === 'home' && (
+          <Home
+            onNavigate={navigate}
+            browse={(f) => {
+              setFilterRequest(f);
+              navigate('schemes');
+            }}
+          />
+        )}
+        {activeTab in titles && (
+          <Workspace
+            key={activeTab}
+            page={activeTab}
+            go={navigate}
+            profile={userProfile}
+            evaluated={evaluated}
+            results={evaluationResults}
+            language={language}
+            change={change}
+            theme={theme}
+            setTheme={setTheme}
+            motion={motion === 'reduce'}
+            setMotion={(v) => setMotion(v ? 'reduce' : 'system')}
+            unavailable={profileError || profileLoading}
+            documentStatus={docStatus}
+          />
+        )}
+        {['schemes', 'results', 'evidence', 'scheme-details'].includes(activeTab) && (
+          <p role="note" className="catalog-note">
+            Demo catalog · Confirm current requirements with the scheme authority.
+          </p>
+        )}
         {activeTab === 'profile' &&
           (profileLoading ? (
             <LoadingState message="Loading your session details…" />
@@ -286,7 +364,7 @@ export const App: React.FC = () => {
           ))}
         {(hasVisitedSchemes || activeTab === 'schemes') && (
           <div hidden={activeTab !== 'schemes'}>
-            <Schemes onNavigate={navigate} />
+            <Schemes onNavigate={navigate} request={filterRequest} />
           </div>
         )}
         {activeTab === 'scheme-details' && (
@@ -304,10 +382,16 @@ export const App: React.FC = () => {
           />
         )}
         <div hidden={activeTab !== 'assistant'}>
-          <Assistant key={sessionRevision} onNavigate={navigate} userProfile={userProfile} />
+          <Assistant
+            language={language}
+            setLanguage={change}
+            key={sessionRevision}
+            onNavigate={navigate}
+            userProfile={userProfile}
+          />
         </div>
         <div hidden={activeTab !== 'documents'}>
-          <Documents revision={documentRevision} profileSaving={profileSaving} />
+          <Documents onStatus={setDocStatus} revision={documentRevision} profileSaving={profileSaving} />
         </div>
         <div hidden={activeTab !== 'results'}>
           <Results
@@ -326,8 +410,10 @@ export const App: React.FC = () => {
           <Evidence key={location.schemeId} schemeId={location.schemeId || ''} onBack={goBack} />
         )}
       </main>
-      <footer className="mt-6 border-t border-slate-200 bg-white py-6 px-4 text-sm text-slate-700">
-        SchemeSaathi · Confirm current requirements with the official scheme authority before applying.
+      <footer className="site-foot">
+        <span>SchemeSaathi · Independent scheme guide</span>
+        <button onClick={() => navigate('help')}>Help and privacy</button>
+        <button onClick={() => navigate('settings')}>Settings</button>
       </footer>
     </div>
   );

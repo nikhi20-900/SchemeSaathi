@@ -96,10 +96,23 @@ type UploadReview = {
   error: string;
 };
 const emptyReview = (revision: number): UploadReview => ({
-  revision, id: 0, filename: '', progress: null, result: null, error: '',
+  revision,
+  id: 0,
+  filename: '',
+  progress: null,
+  result: null,
+  error: '',
 });
 
-export default function Documents({ revision, profileSaving }: { revision: number; profileSaving: boolean }) {
+export default function Documents({
+  revision,
+  profileSaving,
+  onStatus,
+}: {
+  revision: number;
+  profileSaving: boolean;
+  onStatus: (s: string) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const demoTrigger = useRef<HTMLButtonElement | null>(null);
   const demoHeading = useRef<HTMLHeadingElement>(null);
@@ -107,10 +120,9 @@ export default function Documents({ revision, profileSaving }: { revision: numbe
   const [review, setReview] = useState(() => emptyReview(revision));
   const nextUpload = useRef(0);
   // Never show a previous profile/session's comparison, even before the effect runs.
-  const { result, error, progress, filename } =
-    review.revision === revision ? review : emptyReview(revision);
+  const { result, error, progress, filename } = review.revision === revision ? review : emptyReview(revision);
   useEffect(() => {
-    setReview(current => current.revision === revision ? current : emptyReview(revision));
+    setReview((current) => (current.revision === revision ? current : emptyReview(revision)));
   }, [revision]);
 
   useEffect(() => {
@@ -122,35 +134,52 @@ export default function Documents({ revision, profileSaving }: { revision: numbe
     demoTrigger.current?.focus();
   };
 
-  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  useEffect(() => {
+    onStatus(
+      progress
+        ? 'Review in progress'
+        : error
+          ? 'Upload needs attention'
+          : result
+            ? 'Review available'
+            : 'No current review',
+    );
+  }, [progress, result, error, onStatus]);
+  const handleUpload = async (file?: File) => {
     if (!file || profileSaving || progress) return;
     setSelectedDoc(null);
     const id = ++nextUpload.current;
     const validation = validateDocument(file);
     setReview({
-      ...emptyReview(revision), id, filename: file.name,
-      error: validation || '', progress: validation ? null : 'Preparing upload…',
+      ...emptyReview(revision),
+      id,
+      filename: file.name,
+      error: validation || '',
+      progress: validation ? null : 'Preparing upload…',
     });
     if (validation) return;
     // Late completion or progress must not overwrite a newer review or resurrect
     // sensitive details after the profile/session revision has been invalidated.
     const updateReview = (changes: Partial<UploadReview>) => {
-      setReview(current => current.id === id && current.revision === revision
-        ? { ...current, ...changes } : current);
+      setReview((current) =>
+        current.id === id && current.revision === revision ? { ...current, ...changes } : current,
+      );
     };
     try {
       const response = await uploadDocument(file, (stage, percent) => {
         updateReview({
-          progress: stage === 'upload'
-            ? `Uploading document${percent == null ? '…' : ` — ${percent}%`}`
-            : 'Upload sent. Waiting for text extraction and profile comparison…',
+          progress:
+            stage === 'upload'
+              ? `Uploading document${percent == null ? '…' : ` — ${percent}%`}`
+              : 'Upload sent. Waiting for text extraction and profile comparison…',
         });
       });
       updateReview({ result: response, progress: null });
     } catch (e) {
-      updateReview({ error: e instanceof Error ? e.message : 'Document upload failed. Choose a file to try again.', progress: null });
+      updateReview({
+        error: e instanceof Error ? e.message : 'Document upload failed. Choose a file to try again.',
+        progress: null,
+      });
     }
   };
 
@@ -158,7 +187,8 @@ export default function Documents({ revision, profileSaving }: { revision: numbe
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
       <h1 className="text-2xl font-bold">Your documents</h1>
       <p className="mt-2 text-slate-700">
-        Review text extracted from a document and how it compares with your saved details at upload time. Saving your profile or changing sessions clears previous reviews.
+        Review text extracted from a document and how it compares with your saved details at upload time.
+        Saving your profile or changing sessions clears previous reviews.
       </p>
       <p
         role="note"
@@ -168,8 +198,16 @@ export default function Documents({ revision, profileSaving }: { revision: numbe
         authenticity or confirmation by the issuing authority. This is a prototype; use non-sensitive test
         documents.
       </p>
-      <section className="civic-card rounded-xl p-5 mb-5">
+      <section
+        className="civic-card rounded-xl p-5 mb-5 drop"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          void handleUpload(e.dataTransfer.files[0]);
+        }}
+      >
         <h2 className="font-bold">Upload a document</h2>
+        <p>Drop one file here or choose it from your device.</p>
         <p id="file-requirements" className="text-sm text-slate-700 my-2">
           PDF, JPG, JPEG or PNG · Maximum 10 MB. Choose a clear, legible file.
         </p>
@@ -189,12 +227,23 @@ export default function Documents({ revision, profileSaving }: { revision: numbe
           type="file"
           accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
           hidden
-          onChange={handleUpload}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            void handleUpload(file);
+          }}
           disabled={!!progress || profileSaving}
         />
         {filename && <p className="mt-2 text-sm break-words">Selected: {filename}</p>}
         <div role="status" aria-live="polite" className="mt-3 text-sm">
-          {profileSaving ? 'Wait for your profile save to finish before uploading.' : progress || (result ? 'Document processing finished. Review the results below.' : revision > 0 && !filename ? 'Earlier document reviews were cleared. Choose a document to compare with your saved profile.' : '')}
+          {profileSaving
+            ? 'Wait for your profile save to finish before uploading.'
+            : progress ||
+              (result
+                ? 'Document processing finished. Review the results below.'
+                : revision > 0 && !filename
+                  ? 'Earlier document reviews were cleared. Choose a document to compare with your saved profile.'
+                  : '')}
         </div>
         {!profileSaving && error && <ErrorState message={error} onRetry={() => input.current?.click()} />}
         {!profileSaving && result && (

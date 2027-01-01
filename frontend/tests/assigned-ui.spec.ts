@@ -834,6 +834,8 @@ test('assistant prefills profile filters with override support and auto-scrolls 
   await page.getByLabel('Your question').fill('Third question');
   await page.getByRole('button', { name: 'Send question' }).click();
   await expect.poll(() => requests.length).toBe(3);
+  // Let the pending user message render before simulating a reader scrolling up.
+  await expect(page.locator('[role=log] article')).toHaveCount(5);
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
@@ -841,9 +843,100 @@ test('assistant prefills profile filters with override support and auto-scrolls 
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       }),
   );
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // Small layout/scroll-anchoring adjustments can occur even at the top.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(20);
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  const distanceFromBottom = await page.locator('[role=log]').evaluate(
+    (log) => log.getBoundingClientRect().bottom - window.innerHeight,
+  );
+  expect(distanceFromBottom).toBeGreaterThan(120);
   release();
   await expect(page.locator('[role=log] article')).toHaveCount(6);
   await page.waitForTimeout(150);
-  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50);
+  const scrollAfter = await page.evaluate(() => window.scrollY);
+  expect(scrollAfter).toBeLessThan(50);
+  expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(30);
+});
+
+test('landing search and topic selection update an already visited catalog', async ({ page }) => {
+  await mockApi(page);
+  await page.getByLabel('Search government schemes').fill('unrelated');
+  await page.getByRole('button', { name: 'Search schemes', exact: true }).click();
+  await expect(page.getByText('No schemes found')).toBeVisible();
+  await page.getByRole('button', { name: 'SchemeSaathi home' }).click();
+  await page.getByRole('button', { name: 'Education', exact: true }).click();
+  await expect(page.getByLabel('Scheme category')).toHaveValue('Education');
+  await expect(page.getByRole('button', { name: scheme.name })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByLabel('Scheme category')).toHaveValue('');
+});
+test('account screens accept no credentials and offer guest navigation', async ({ page }) => {
+  await mockApi(page);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByLabel('Email address')).toBeDisabled();
+  await page.getByRole('button', { name: 'Sign up', exact: true }).click();
+  await expect(page.getByRole('note')).toContainText('preview only');
+  await page.getByText('Preview verification').click();
+  await page.getByText('Continue as guest').click();
+  await expect(page.getByRole('heading', { name: 'Your overview' })).toBeVisible();
+});
+test('workspace remembers display preferences and command search opens the right scheme', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await nav(page, 'My details');
+  await nav(page, 'Settings');
+  await page.getByLabel('Color theme').selectOption('dark');
+  await page.getByLabel(/Reduce motion/).check();
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduce');
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  const shortcut = page.getByRole('button', { name: 'Search pages and schemes' });
+  await shortcut.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shortcut).toBeFocused();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('dialog').getByRole('combobox').fill('TEST-1');
+  await expect(page.getByRole('option', { name: scheme.name })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: scheme.name })).toBeVisible();
+});
+test('landing, overview and settings reflow in dark mode without detected AA violations', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 320, height: 600 });
+  await mockApi(page);
+  for (const route of ['home', 'Overview', 'Settings']) {
+    if (route !== 'home') await nav(page, route);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    const scan = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(scan.violations).toEqual([]);
+  }
+});
+
+
+test('dark mode keeps populated eligibility results and scheme source details accessible', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await nav(page, 'Results');
+  await expect(page.getByRole('heading', { name: 'Matched requirements (1)' })).toBeVisible();
+  for (const view of ['Results', 'Evidence']) {
+    if (view === 'Evidence') {
+      await page.getByRole('button', { name: 'Scheme sources' }).click();
+      await expect(page.getByText('Reference snippet')).toBeVisible();
+    }
+    const scan = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(scan.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })), view).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  }
 });

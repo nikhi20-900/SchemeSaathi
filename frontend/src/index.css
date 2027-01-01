@@ -125,12 +125,6 @@ button {
 main:focus { outline-offset: -3px; }
 main { overflow-wrap: anywhere; }
 
-/* Keep the header in normal flow at narrow/short viewports (including zoom).
-   On full-size desktop screens reserve space when scrolling a focused control. */
-@media (min-width: 1024px) and (min-height: 640px) {
-  .site-header { position: sticky; top: 0; }
-  html { scroll-padding-top: 6rem; }
-}
 :focus-visible { scroll-margin-block: 0.5rem; }
 [aria-disabled="true"] { cursor: not-allowed; opacity: .65; }
 /* Box-shadow-only rings disappear in forced colors. */

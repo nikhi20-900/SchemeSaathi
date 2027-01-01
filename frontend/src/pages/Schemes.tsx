@@ -6,15 +6,25 @@ import { ErrorState, EmptyState } from '../components/LoadingState';
 import { fetchSchemes, MOCK_SCHEMES } from '../services/api';
 import type { Scheme, PageId } from '../types';
 
+import { topics, type Filter as CatalogFilter } from './Home';
 interface SchemesProps {
+  request: CatalogFilter;
   onNavigate: (page: PageId, data?: any) => void;
 }
 
-export default function Schemes({ onNavigate }: SchemesProps) {
+export default function Schemes({ onNavigate, request }: SchemesProps) {
   const [schemes, setSchemes] = useState<Scheme[]>([]);
   const [loading, setLoading] = useState(true);
   const [usingExampleData, setUsingExampleData] = useState(false);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(request.query);
+  const [topic, setTopic] = useState(request.topic);
+  const [sort, setSort] = useState('default');
+  const [grid, setGrid] = useState(false);
+  useEffect(() => {
+    setSearch(request.query);
+    setTopic(request.topic);
+    setStateFilter('all');
+  }, [request]);
   const [stateFilter, setStateFilter] = useState<string>('all');
 
   const [error, setError] = useState(false);
@@ -52,8 +62,14 @@ export default function Schemes({ onNavigate }: SchemesProps) {
       (s.description || '').toLowerCase().includes(search.toLowerCase()) ||
       (s.department || '').toLowerCase().includes(search.toLowerCase());
     const matchesState = stateFilter === 'all' || s.state === stateFilter;
-    return matchesSearch && matchesState;
+    const category = topics.find((t) => t.label === topic);
+    return (
+      matchesSearch &&
+      matchesState &&
+      (!category || category.match.test([s.name, s.department, s.description].join(' ')))
+    );
   });
+  if (sort !== 'default') filtered.sort((a, b) => a.name.localeCompare(b.name) * (sort === 'az' ? 1 : -1));
 
   if (loading) return <LoadingState message="Loading government schemes…" />;
 
@@ -125,7 +141,44 @@ export default function Schemes({ onNavigate }: SchemesProps) {
           </div>
         </div>
 
-        {/* Results count */}
+        <div className="filters">
+          <select
+            aria-label="Scheme category"
+            className="select-field"
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+          >
+            <option value="">All categories</option>
+            {topics.map((t) => (
+              <option key={t.label}>{t.label}</option>
+            ))}
+          </select>
+          <select
+            className="select-field"
+            aria-label="Sort schemes"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="default">Catalog order</option>
+            <option value="az">Name A–Z</option>
+            <option value="za">Name Z–A</option>
+          </select>
+          <button className="btn-secondary" aria-pressed={grid} onClick={() => setGrid(!grid)}>
+            {grid ? 'List view' : 'Grid view'}
+          </button>
+          {(search || topic || stateFilter !== 'all') && (
+            <button
+              className="text-link"
+              onClick={() => {
+                setTopic('');
+                setSearch('');
+                setStateFilter('all');
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
         <p aria-live="polite" className="text-sm text-slate-700 mb-4">
           {filtered.length} scheme{filtered.length !== 1 ? 's' : ''} found
         </p>
@@ -134,7 +187,7 @@ export default function Schemes({ onNavigate }: SchemesProps) {
         {error && !usingExampleData ? null : filtered.length === 0 ? (
           <EmptyState title="No schemes found" description="Try adjusting your search or filter criteria." />
         ) : (
-          <div className="space-y-3">
+          <div className={grid ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3'}>
             {filtered.map((scheme, i) => (
               <div key={scheme.id}>
                 <SchemeCard scheme={scheme} onClick={() => onNavigate('scheme-details', scheme.id)} />
