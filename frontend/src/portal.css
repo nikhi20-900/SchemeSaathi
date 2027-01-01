@@ -34,12 +34,10 @@ body {
   background: var(--leaf);
   color: var(--on-leaf);
 }
+/* Apply theme colors together; animating them against an immediate surface
+   change can briefly make labels unreadable. */
 button,
 select {
-  transition:
-    background-color 0.16s,
-    color 0.16s,
-    border-color 0.16s;
   cursor: pointer;
 }
 svg {
@@ -815,10 +813,4 @@ kbd,
 .portal .hover\:text-blue-900:hover,
 .portal .group:hover .group-hover\:text-blue-900 {
   color: var(--clay);
-}
-@media (prefers-reduced-motion: reduce) {
-  button,
-  select {
-    transition: none;
-  }
 }
