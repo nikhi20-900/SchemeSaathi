@@ -940,3 +940,46 @@ test('dark mode keeps populated eligibility results and scheme source details ac
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   }
 });
+
+test('theme changes apply readable foreground and background colors together', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await mockApi(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('button', { name: 'SchemeSaathi home' })).toBeVisible();
+
+  // Observe the first style resolution after a theme change, before a color
+  // transition could finish. A later accessibility scan alone misses this.
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      root.removeAttribute('data-test-theme-colors');
+      const observer = new MutationObserver(() => {
+        const sample = (selector: string) => getComputedStyle(document.querySelector(selector)!).color;
+        const probe = document.createElement('span');
+        probe.hidden = true;
+        document.body.append(probe);
+        probe.style.color = 'var(--leaf)';
+        const leaf = getComputedStyle(probe).color;
+        probe.style.color = 'var(--ink)';
+        const ink = getComputedStyle(probe).color;
+        probe.remove();
+        root.setAttribute('data-test-theme-colors', JSON.stringify({
+          brand: sample('.brand'),
+          eligibility: sample('.check-link'),
+          faq: sample('.faq button'),
+          leaf,
+          ink,
+        }));
+        observer.disconnect();
+      });
+      observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    });
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('html')).toHaveAttribute('data-test-theme-colors', /"brand":/);
+    const colors = JSON.parse((await page.locator('html').getAttribute('data-test-theme-colors'))!);
+    expect(colors.brand).toBe(colors.leaf);
+    expect(colors.eligibility).toBe(colors.leaf);
+    expect(colors.faq).toBe(colors.ink);
+  }
+});

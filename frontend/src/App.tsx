@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { LoadingState, ErrorState } from './components/LoadingState';
@@ -88,7 +88,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     setDocStatus('No current review');
   }, [documentRevision]);
-  useEffect(() => {
+  // Apply display preferences before paint so the surface and text agree.
+  useLayoutEffect(() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       document.documentElement.dataset.theme =
@@ -98,7 +99,7 @@ export const App: React.FC = () => {
     query.addEventListener('change', apply);
     return () => query.removeEventListener('change', apply);
   }, [theme]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.motion = motion;
   }, [motion]);
   locationRef.current = location;
